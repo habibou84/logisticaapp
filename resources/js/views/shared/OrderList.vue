@@ -1,31 +1,35 @@
 <template>
   <div class="space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <!-- Titre et, juste en face, le jour affiché : aujourd'hui par défaut (retards compris), gardé d'un onglet à l'autre -->
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 class="text-xl font-bold">Courses</h1>
-        <div
-          v-if="isStaff" class="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Jour affiché"
-          :title="filters.day ? 'Seulement les courses prévues ce jour (jours passés dans « Courses en retard »)' : null"
-        >
-          <Icone nom="date" taille="petite" class="text-slate-600" />
-          <button
-            v-for="d in DAY_CHOICES" :key="d.label" type="button"
-            :class="['rounded-full px-3 py-1 ring-1', filters.day === d.value ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white ring-slate-300']"
-            :aria-pressed="filters.day === d.value"
-            @click="setDay(d.value)"
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <!-- Titre et, juste en face, le jour affiché : aujourd'hui par défaut (retards compris), gardé d'un onglet à l'autre ;
+           juste en dessous, l'activité (commune aux quatre écrans Courses) -->
+      <div class="min-w-0 flex-1 basis-[30rem] space-y-2">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h1 class="text-xl font-bold">Courses</h1>
+          <div
+            v-if="isStaff" class="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Jour affiché"
+            :title="filters.day ? 'Seulement les courses prévues ce jour (jours passés dans « Courses en retard »)' : null"
           >
-            {{ d.label }}<span v-if="d.count" class="ml-1 opacity-75">({{ d.count }})</span>
-          </button>
-          <input
-            type="date" class="input w-auto py-1"
-            :value="filters.day && filters.day !== todayIso && filters.day !== tomorrowIso ? filters.day : ''"
-            aria-label="Autre jour" title="Autre jour"
-            @change="$event.target.value && setDay($event.target.value)"
-          >
+            <Icone nom="date" taille="petite" class="text-slate-600" />
+            <button
+              v-for="d in DAY_CHOICES" :key="d.label" type="button"
+              :class="['rounded-full px-3 py-1 ring-1', filters.day === d.value ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white ring-slate-300']"
+              :aria-pressed="filters.day === d.value"
+              @click="setDay(d.value)"
+            >
+              {{ d.label }}<span v-if="d.count" class="ml-1 opacity-75">({{ d.count }})</span>
+            </button>
+            <input
+              type="date" class="input w-auto py-1"
+              :value="filters.day && filters.day !== todayIso && filters.day !== tomorrowIso ? filters.day : ''"
+              aria-label="Autre jour" title="Autre jour"
+              @change="$event.target.value && setDay($event.target.value)"
+            >
+          </div>
         </div>
+        <ActivityFilter v-if="isStaff" note="Cartes, étapes et listes des écrans Courses suivent ce choix." @change="setActivity" />
       </div>
-      <div class="flex gap-2">
+      <div class="flex shrink-0 gap-2">
         <RouterLink v-if="isStaff && auth.can('settings.manage')" to="/admin/reglages/courses" class="btn-secondary" title="Réglages des courses" aria-label="Réglages des courses"><Icone nom="reglages" /></RouterLink>
         <RouterLink v-if="auth.can('orders.create')" :to="`${auth.homeRoute}/courses/import`" class="btn-secondary"><Icone nom="importer" />Importer</RouterLink>
         <RouterLink v-if="auth.can('orders.create')" :to="`${auth.homeRoute}/courses/nouvelle`" :class="['btn-primary', isStaff ? 'hidden md:inline-flex' : '']">+ Nouvelle course</RouterLink>
@@ -56,8 +60,8 @@
       </button>
     </div>
 
-    <!-- Activités côte à côte : toutes, ou une seule (e-commerce, distribution, MAD) -->
-    <div v-if="activityChoices.length > 1" class="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Activité">
+    <!-- Client : activités de son entreprise côte à côte (l'équipe choisit l'activité sous le jour) -->
+    <div v-if="!isStaff && activityChoices.length > 1" class="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Activité">
       <span class="text-slate-600">Activité :</span>
       <button
         v-for="a in [{ value: '', label: 'Toutes' }, ...activityChoices]" :key="a.value" type="button"
@@ -244,11 +248,13 @@
           <option value="delivery">Livraison</option>
           <option value="return">Retour</option>
         </select>
-        <SearchSelect
-          v-model="bulk.courier_id" input-class="input w-auto min-w-[14rem]" placeholder="Livreur…" :allow-empty="false" :empty-value="null" aria-label="Livreur"
-          :options="couriers.map((c) => ({ value: c.id, label: c.name, hint: `${c.active_assignments_count} en cours${c.is_available ? '' : ' · indisponible'}${madSuffix(c)}`, search: c.phone }))"
+        <!-- Choix du livreur : même fenêtre que dans le tableau (recherche, état de chacun) -->
+        <button class="btn-primary" :disabled="assigning" @click="bulkPicking = true"><Icone nom="livreur" />{{ assigning ? 'Assignation…' : 'Choisir le livreur' }}</button>
+        <AssignCourierModal
+          :open="bulkPicking" :title="`Assigner ${selected.length} course(s)`" :subtitle="bulkSubtitle" :zone="bulkZone"
+          :what="selected.length > 1 ? `ces ${selected.length} courses` : 'cette course'" :busy="assigning"
+          @close="bulkPicking = false" @pick="(c) => { bulk.courier_id = c.id; bulkPicking = false; bulkAssign() }"
         />
-        <button class="btn-primary" :disabled="!bulk.courier_id || assigning" @click="bulkAssign">Assigner</button>
         <button v-if="auth.can('orders.dispatch') && withCourierSelected.length" class="btn-secondary text-red-700" :disabled="assigning" @click="bulkUnassign">
           Retirer le livreur ({{ withCourierSelected.length }})
         </button>
@@ -288,7 +294,7 @@
           </div>
           <div class="text-xs text-slate-600">{{ o.pickup.zone_name }} → {{ o.delivery.zone_name }}<span v-if="isStaff && o.merchant"> · {{ o.merchant.business_name }}</span></div>
           <OrderStatusCell :order="o" :late="isLate(o)" :carried="isCarried(o)" :late-day="deliveryDay(o)" @decide="deciding = $event" />
-          <CourierCell v-if="o.pickup_courier || o.delivery_courier || o.held_by || (isDispatch && o.awaiting_courier)" :order="o" :couriers="couriers" :can-dispatch="isDispatch" class="text-slate-700" @updated="replaceOrder" />
+          <CourierCell v-if="isDispatch || o.pickup_courier || o.delivery_courier || o.held_by" :order="o" :couriers="couriers" :can-dispatch="isDispatch" class="text-slate-700" @updated="replaceOrder" />
           <div v-if="o.internal_late || o.internal_risk" :class="['text-xs font-medium', o.internal_late ? 'text-red-600' : 'text-amber-700']"><Icone :nom="o.internal_late ? 'rappel' : 'alerte'" taille="petite" class="inline align-[-0.15em]" /> {{ o.internal_late ? 'Délai interne dépassé' : 'Risque de retard' }} ({{ dateTime(o.internal_due_at) }})</div>
           <div class="text-xs text-slate-500">Livraison {{ date(o.delivery.scheduled_date || o.created_at) }} · créée {{ dateTime(o.created_at) }}</div>
         </article>
@@ -304,7 +310,7 @@
               <th class="p-2">Destinataire</th>
               <th class="p-2">Trajet</th>
               <th class="p-2">Statut</th>
-              <th class="p-2">Livreur</th>
+              <th class="p-2">Ramasseur / Livreur</th>
               <th class="p-2 text-right">À encaisser</th>
               <th class="p-2">Livraison · création</th>
             </tr>
@@ -361,7 +367,6 @@
 <script setup>
 import Icone from '../../components/ui/Icone.vue'
 import SearchSelect from '../../components/SearchSelect.vue'
-import { madSuffix } from '../../utils/mad'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import http, { apiErrorMessage } from '../../bootstrap/axios'
@@ -374,6 +379,9 @@ import PickupGroupsPanel from '../../components/PickupGroupsPanel.vue'
 import DeliveryDayBar from '../../components/DeliveryDayBar.vue'
 import AutoAssignBanner from '../../components/AutoAssignBanner.vue'
 import CoursesTabs from '../../components/CoursesTabs.vue'
+import AssignCourierModal from '../../components/AssignCourierModal.vue'
+import ActivityFilter from '../../components/ActivityFilter.vue'
+import { useActivityFilterStore } from '../../stores/activityFilter'
 import DayPoint from '../../components/DayPoint.vue'
 import { useAuthStore } from '../../stores/auth'
 import { useToastStore } from '../../stores/toasts'
@@ -403,6 +411,13 @@ const initialDay = () => {
   if (q === 'all') return ''
   return /^\d{4}-\d{2}-\d{2}$/.test(q || '') ? q : todayIso
 }
+// Activité : celle de l'adresse (lien partagé), sinon le choix commun aux écrans Courses
+const activityFilter = useActivityFilterStore()
+function initialActivity() {
+  if (!auth.user || auth.user.merchant_id) return route.query.activity || ''
+  if (route.query.activity) activityFilter.set(route.query.activity)
+  return activityFilter.current
+}
 // Files de travail (limitées au jour) ; on peut y ajouter les courses prévues plus tard (ramassage en avance)
 const LATER_QUEUES = { to_pickup: 'à ramasser', by_client: 'à ramasser', to_prepare: 'à préparer', unassigned: 'à ramasser', pickup_unassigned: 'à ramasser' }
 
@@ -411,7 +426,7 @@ const pick = computed(() => (collectsOnly(myActivities(auth.user).map((a) => a.v
 const STAGES = computed(() => [
   { key: 'validation', label: 'Validation', items: [{ value: 'to_confirm', label: 'À valider', action: true }] },
   { key: 'pickup', label: pick.value, items: [
-    { value: 'pickup_unassigned', label: 'À assigner', hint: 'sans livreur', action: true },
+    { value: 'pickup_unassigned', label: 'À assigner', hint: 'sans ramasseur', action: true },
     { value: 'to_pickup', label: 'En cours', hint: 'livreur désigné' },
     // Commandes stockées à l'entrepôt : préparées au lieu d'être ramassées
     { value: 'to_prepare', label: 'À préparer', hint: 'au stock' },
@@ -451,6 +466,8 @@ const queues = [
   // Colis à rendre, pas encore sur un bon (même liste que Retours clients)
   { value: 'to_return', icon: 'retour', label: 'À retourner', extra: true },
   { value: 'to_approve', icon: 'entreprise', label: 'À approuver', extra: true },
+  // Reports et retours signalés par les livreurs, à valider avant qu'ils prennent effet
+  { value: 'to_validate', icon: 'valider', label: 'À valider (livreurs)', extra: true },
   { value: 'to_decide', label: 'À décider', extra: true },
   // Notes de suivi de l'équipe (Réglages › Motifs) ; « En attente » : celles qui retiennent la course
   { value: 'on_hold', icon: 'pause', label: 'En attente', extra: true },
@@ -486,7 +503,7 @@ const filters = reactive({
   search: route.query.search || '',
   status: '',
   merchant_id: route.query.merchant_id || '',
-  activity: route.query.activity || '',
+  activity: initialActivity(),
   billing_plan_id: route.query.billing_plan_id || '',
   courier_id: route.query.courier_id || '',
   // File « Sans livreur » : pickup, delivery ou les deux
@@ -506,10 +523,9 @@ const orders = ref([])
 const activityChoices = computed(() => (auth.user?.merchant_id
   ? ACTIVITIES.filter((a) => (auth.user.merchant?.activities || []).includes(a.value))
   : myActivities(auth.user)))
+// Client : ses activités ; équipe : choix commun aux écrans Courses (composant ActivityFilter)
 function setActivity(value) {
   filters.activity = value
-  // Cases des étapes, jours et files : compteurs de cette activité seulement
-  dispatchCounts.activity = value || null
   syncQuery()
   load(1)
 }
@@ -527,6 +543,18 @@ const AWAITING = [
   { value: 'delivery', label: 'Livraison' },
 ]
 const assigning = ref(false)
+// Assignation groupée : fenêtre de choix, zone commune des courses cochées (suggestions)
+const bulkPicking = ref(false)
+const BULK_STEP = { auto: 'ramassage ou livraison selon la course', pickup: 'ramassage', delivery: 'livraison', return: 'retour' }
+const bulkZone = computed(() => {
+  const zones = new Set(selected.value.map((id) => {
+    const o = orders.value.find((x) => x.id === id)
+    const stage = bulk.type === 'auto' ? o?.awaiting_courier?.stage || 'pickup' : bulk.type
+    return stage === 'pickup' ? o?.pickup?.zone_name : o?.delivery?.zone_name
+  }))
+  return zones.size === 1 ? [...zones][0] || '' : ''
+})
+const bulkSubtitle = computed(() => `Étape : ${BULK_STEP[bulk.type]}${bulkZone.value ? ` · zone ${bulkZone.value}` : ''}`)
 // Téléphone : panneau des filtres et nombre de filtres actifs
 const filtersOpen = ref(false)
 const activeFilters = computed(() => [filters.status, filters.merchant_id, filters.from || filters.to].filter(Boolean).length)
@@ -790,7 +818,7 @@ watch(() => route.query.search, (value) => {
 })
 
 // Ailleurs (menu, tableau de bord) : compteurs généraux seulement
-onUnmounted(() => { dispatchCounts.day = null; dispatchCounts.activity = null })
+onUnmounted(() => { dispatchCounts.day = null })
 
 // Rafraîchissement temps réel
 watch(orderListChanges, async () => {
@@ -801,7 +829,6 @@ watch(orderListChanges, async () => {
 
 onMounted(async () => {
   dispatchCounts.day = filters.day || null
-  dispatchCounts.activity = filters.activity || null
   await load()
   if (isStaff.value) {
     const empty = { data: { data: [] } }

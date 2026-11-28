@@ -33,7 +33,21 @@
         <span v-if="targetDepartment.manager_name" class="block text-sm"><Icone nom="client" taille="petite" class="inline" /> {{ targetDepartment.manager_name }}</span>
         <span v-if="mission.type === 'pickup' && order.to_department" class="block text-sm">Courrier interne vers {{ order.to_department.label }}</span>
       </p>
-      <p v-if="mission.type === 'delivery' && order.delivery.scheduled_date" class="text-sm text-slate-600">Prévue le {{ date(order.delivery.scheduled_date) }} {{ order.delivery.time_slot ? `(${order.delivery.time_slot}h)` : '' }}</p>
+      <p v-if="mission.type === 'delivery' && order.delivery.scheduled_date" class="text-sm text-slate-600">
+        Prévue le {{ date(order.delivery.scheduled_date) }}<strong v-if="order.delivery.time" class="text-slate-900"> à {{ hour(order.delivery.time) }}</strong>
+        {{ !order.delivery.time && order.delivery.time_slot ? `(${order.delivery.time_slot}h)` : '' }}
+      </p>
+      <!-- Report ou retour déjà signalé : en attente de l'agence ou du client -->
+      <p v-if="order.proposal" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+        <Icone nom="sablier" taille="petite" class="inline" /> Envoyé, en attente de validation : <strong>{{ order.proposal.summary }}</strong> ({{ order.proposal.reason }})
+      </p>
+      <!-- Distribution, MAD : consignes permanentes de l'adresse (annuaire) -->
+      <p v-if="mission.type === 'delivery' && order.destination?.instructions" class="rounded-xl bg-violet-50 p-3 text-sm text-violet-900 whitespace-pre-line"><Icone nom="annuaire" taille="petite" class="inline" /> {{ order.destination.instructions }}</p>
+      <!-- Consignes du destinataire déjà signalées (heure, personne, lieu, repère) -->
+      <div v-if="order.instructions?.length" class="rounded-xl bg-sky-50 p-3 text-sm text-sky-900 space-y-1">
+        <p class="font-semibold"><Icone nom="note" taille="petite" class="inline" /> Consignes du destinataire</p>
+        <p v-for="c in order.instructions" :key="c.id">{{ c.label }}<template v-if="c.note"> : <strong>{{ c.note }}</strong></template></p>
+      </div>
 
       <div class="grid grid-cols-3 gap-2 pt-2">
         <a :href="telLink(target.phone)" class="tap rounded-2xl bg-slate-100 py-3 flex flex-col items-center gap-1 text-sm font-medium active:bg-slate-200">
@@ -104,9 +118,9 @@
             <Icone :nom="pickupCheck ? 'valider' : 'scanner'" />{{ pickupCheck ? (pickupCheck === 'scan' ? 'Étiquette scannée' : 'Code du colis vérifié') : 'Scanner l\'étiquette' }}
           </button>
           <button v-if="primary" :class="[primary.class, 'text-lg py-5']" :disabled="busy" @click="primary.action()"><Icone :nom="primary.icon" />{{ primary.label }}</button>
-          <div class="grid grid-cols-4 gap-2">
-            <button v-if="canReportIncident" class="m-btn-secondary py-3 px-1 text-sm text-red-600" @click="openIncident"><Icone nom="alerte" taille="petite" />Problème</button>
-            <button class="m-btn-secondary py-3 px-1 text-sm" @click="sheet = 'note'"><Icone nom="note" taille="petite" />Note</button>
+          <div class="grid grid-cols-3 gap-2">
+            <!-- Note : un choix de la liste (consigne, report, échec, refus) ou une note libre -->
+            <button class="m-btn-secondary py-3 px-1 text-sm" @click="openIncident"><Icone nom="note" taille="petite" />Note</button>
             <button class="m-btn-secondary py-3 px-1 text-sm" @click="openExpense"><Icone nom="frais" taille="petite" />Frais</button>
             <PhotoCapture class="m-btn-secondary py-3 px-1 text-sm" @captured="uploadPhoto"><Icone nom="photo" taille="petite" />Photo</PhotoCapture>
           </div>
@@ -212,22 +226,43 @@
       </div>
     </BottomSheet>
 
-    <BottomSheet :open="sheet === 'incident'" title="Que se passe-t-il ?" @close="sheet = null">
+    <BottomSheet :open="sheet === 'incident'" title="Note" @close="sheet = null">
       <div class="space-y-4">
-        <ReasonPicker v-model="incident.reason" :reasons="stageReasons" />
+        <template v-if="!freeNote">
+          <ReasonPicker v-model="incident.reason" :reasons="reportReasons" />
+          <p v-if="!canReportIncident" class="text-xs text-slate-600">{{ stage === 'pickup' ? 'Problème au ramassage : une fois parti chercher le colis.' : 'Destinataire absent, adresse introuvable… : une fois parti livrer. Report et refus du destinataire : tout de suite.' }}</p>
+          <button v-if="!incident.reason" type="button" class="text-sm font-medium text-[var(--app-color)]" @click="freeNote = true"><Icone nom="modifier" taille="petite" class="inline" /> Autre chose : écrire une note</button>
+        </template>
+        <template v-else>
+          <button type="button" class="text-sm font-medium text-[var(--app-color)]" @click="freeNote = false">← Choisir dans la liste</button>
+          <textarea v-model="noteText" rows="3" class="m-input" placeholder="Ex. : le portail est fermé, j'attends le gardien" aria-label="Note pour l'agence et le client" />
+          <p class="text-xs text-slate-600">Note pour l'agence et le client. Elle ne change rien à la course.</p>
+          <button class="m-btn-primary" :disabled="busy || !noteText.trim()" @click="sendNote()">Envoyer</button>
+        </template>
+        <template v-if="!freeNote && selectedReason">
         <div v-if="selectedReason?.requires_date">
-          <p class="m-label">Nouvelle date demandée par le client</p>
+          <p class="m-label">Nouvelle date demandée par le destinataire</p>
           <ChoiceChips v-model="incident.when" :options="dateOptions" :columns="3" label="Date" />
           <input v-if="incident.when === 'other'" v-model="incident.date" type="date" :min="today()" class="m-input mt-2" aria-label="Date">
         </div>
-        <textarea v-model="incident.note" rows="2" class="m-input" :placeholder="selectedReason?.requires_note ? 'Précisez ce qui se passe (obligatoire)' : 'Précisez (facultatif) : ex. téléphone éteint, 3 appels'" />
+        <!-- Heure : obligatoire pour « heure précise », facultative pour un rappel ou un report -->
+        <div v-if="selectedReason.asks || selectedReason.requires_date">
+          <label class="m-label" for="incident-time">{{ selectedReason.asks === 'delivery_time' ? 'Heure de livraison demandée *' : selectedReason.asks === 'time' ? 'Vers quelle heure ? (facultatif)' : 'Heure, si le destinataire la donne' }}</label>
+          <input id="incident-time" v-model="incident.time" type="time" class="m-input" step="300">
+        </div>
+        <textarea v-model="incident.note" rows="2" class="m-input" :placeholder="notePlaceholder" :aria-label="selectedReason.note_hint || 'Précision'" />
         <!-- Photo demandée par le motif (ex. bureau fermé) -->
         <PhotoCapture v-if="selectedReason && selectedReason.photo !== 'off'" :class="['m-btn-secondary', selectedReason.photo === 'required' && !incidentPhoto ? 'ring-2 ring-amber-400' : '']" @captured="uploadIncidentPhoto">
           <Icone :nom="incidentPhoto ? 'valider' : 'photo'" />{{ incidentPhoto ? 'Photo envoyée' : `Prendre une photo${selectedReason.photo === 'required' ? ' *' : ' (conseillée)'}` }}
         </PhotoCapture>
-        <p class="text-xs text-slate-600">L'agence et le client sont prévenus immédiatement.</p>
+        <p v-if="selectedReason.effect === 'note'" class="text-xs text-slate-600">Information pour l'agence{{ selectedReason.visible_to_client ? ' et le client' : '' }} : la course continue.</p>
+        <p v-else-if="reasonValidates(selectedReason)" class="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <Icone nom="sablier" taille="petite" class="inline" /> {{ selectedReason.requires_date ? 'Le report' : 'Le retour' }} sera vérifié par l'agence ou le client avant d'être pris en compte.
+        </p>
+        <p v-else class="text-xs text-slate-600">L'agence et le client sont prévenus immédiatement.</p>
         <p v-if="sheetError" class="text-red-600 text-sm">{{ sheetError }}</p>
-        <button class="m-btn-danger" :disabled="busy || !incident.reason" @click="confirmIncident">Envoyer</button>
+        <button :class="selectedReason.effect === 'note' ? 'm-btn-primary' : 'm-btn-danger'" :disabled="busy" @click="confirmIncident">Envoyer</button>
+        </template>
       </div>
     </BottomSheet>
 
@@ -259,14 +294,6 @@
       </div>
     </BottomSheet>
 
-    <!-- Note -->
-    <BottomSheet :open="sheet === 'note'" title="Note pour l'agence et le client" @close="sheet = null">
-      <div class="space-y-3">
-        <textarea v-model="noteText" rows="3" class="m-input" placeholder="Ex. : le client demande de rappeler après 17h" />
-        <button class="m-btn-primary" :disabled="busy || !noteText.trim()" @click="sendNote">Envoyer</button>
-      </div>
-    </BottomSheet>
-
     <!-- Scan de l'étiquette à la collecte -->
     <QrScanner :open="labelScan" title="Scanner l'étiquette du colis" :message="labelMessage" @code="onLabel($event, 'scan')" @close="labelScan = false">
       <form class="flex gap-2" @submit.prevent="typeLabel">
@@ -288,7 +315,7 @@ import DispatchMessages from '../../components/mobile/DispatchMessages.vue'
 import BottomSheet from '../../components/mobile/BottomSheet.vue'
 import ChoiceChips from '../../components/mobile/ChoiceChips.vue'
 import ReasonPicker from '../../components/mobile/ReasonPicker.vue'
-import { reasonsFor } from '../../utils/reasons'
+import { reasonsFor, reasonValidates } from '../../utils/reasons'
 import HandoverFields from '../../components/courier/HandoverFields.vue'
 import { asksHandover, blankHandover, handoverPayload } from '../../utils/handover'
 import SignaturePad from '../../components/mobile/SignaturePad.vue'
@@ -301,7 +328,7 @@ import { photoQueue, sendOrderPhoto, syncPhotoQueue } from '../../composables/us
 import PhotoCapture from '../../components/mobile/PhotoCapture.vue'
 import QrScanner from '../../components/mobile/QrScanner.vue'
 import { pwa } from '../../composables/usePwa'
-import { date, DELIVERY_PAYMENT_METHODS, mapsLink, money, PAYMENT_METHODS, shipmentLabel, telLink, today, whatsappLink } from '../../utils/format'
+import { date, DELIVERY_PAYMENT_METHODS, hour, mapsLink, money, PAYMENT_METHODS, shipmentLabel, telLink, today, whatsappLink } from '../../utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -339,7 +366,7 @@ function readCarriers() {
     return []
   }
 }
-const incident = reactive({ reason: null, when: 'tomorrow', date: null, note: '' })
+const incident = reactive({ reason: null, when: 'tomorrow', date: null, note: '', time: '' })
 const expense = reactive({ type: 'transport', label: '', amount: null })
 const expenseOptions = [
   { value: 'transport', label: 'Transport', icon: 'taxi' },
@@ -437,6 +464,16 @@ const primary = computed(() => {
 const stage = computed(() => (mission.value?.type === 'pickup' ? 'pickup' : 'delivery'))
 // Motifs de l'étape et de l'activité de la course (distribution, MAD : les leurs)
 const stageReasons = computed(() => reasonsFor(reasons.value, stage.value, order.value?.activity))
+// Note : consignes du destinataire toujours ; report et refus (à valider) dès que la livraison est confiée ;
+// échecs une fois parti (ramassage ou livraison)
+const reportReasons = computed(() => stageReasons.value.filter((r) => r.effect === 'note' || canReportIncident.value
+  || (mission.value?.type === 'delivery' && reasonValidates(r))))
+const notePlaceholder = computed(() => {
+  const r = selectedReason.value
+  if (r?.note_hint) return `${r.note_hint}${r.requires_note ? ' (obligatoire)' : ' (facultatif)'}`
+  return r?.requires_note ? 'Précisez ce qui se passe (obligatoire)' : 'Précisez (facultatif) : ex. téléphone éteint, 3 appels'
+})
+const freeNote = ref(false)
 const incidentPhoto = ref(false)
 const selectedReason = computed(() => reasons.value.find((r) => r.id === incident.reason))
 
@@ -622,8 +659,10 @@ async function saveExpense() {
 }
 
 function openIncident() {
-  Object.assign(incident, { reason: null, when: 'tomorrow', date: null, note: '' })
+  Object.assign(incident, { reason: null, when: 'tomorrow', date: null, note: '', time: '' })
   incidentPhoto.value = false
+  freeNote.value = false
+  noteText.value = ''
   sheetError.value = ''
   sheet.value = 'incident'
 }
@@ -632,17 +671,27 @@ async function confirmIncident() {
   busy.value = true
   sheetError.value = ''
   try {
+    if (selectedReason.value?.requires_note && !incident.note.trim()) throw new Error(selectedReason.value.note_hint ? `${selectedReason.value.note_hint} : à préciser.` : 'Précisez ce qui se passe dans la note.')
+    if (selectedReason.value?.asks === 'delivery_time' && !incident.time) throw new Error('Indiquez l\'heure demandée par le destinataire.')
+    // Consigne du destinataire : une note avec l'événement choisi (et l'heure), la course continue
+    if (selectedReason.value?.effect === 'note') {
+      busy.value = false
+      await sendNote({ incident_reason_id: incident.reason, note: incident.note.trim() || undefined, time: incident.time || undefined })
+      if (!sheet.value) await load()
+      return
+    }
     // Ramassage : retour à « Validée » ; livraison : échec (ou report daté selon le motif)
     const status = stage.value === 'pickup' ? 'confirmed' : 'delivery_failed'
-    if (selectedReason.value?.requires_note && !incident.note.trim()) throw new Error('Précisez ce qui se passe dans la note.')
     if (selectedReason.value?.photo === 'required' && !incidentPhoto.value) throw new Error('Prenez une photo avant d\'envoyer.')
     const extra = { incident_reason_id: incident.reason, note: incident.note || undefined }
     if (selectedReason.value?.requires_date) {
       extra.rescheduled_to = { tomorrow: dayOffset(1), after: dayOffset(2), other: incident.date }[incident.when]
+      if (incident.time) extra.delivery_time = incident.time
     }
     const result = await post(status, extra)
     sheet.value = null
-    toasts.success(result.offline ? OFFLINE_SAVED : 'Problème signalé à l\'agence et au client.')
+    const validated = reasonValidates(selectedReason.value)
+    toasts.success(result.offline ? OFFLINE_SAVED : (validated ? 'Envoyé : à valider par l\'agence ou le client.' : 'Problème signalé à l\'agence et au client.'))
     if (!result.offline) await load()
   } catch (e) {
     sheetError.value = apiErrorMessage(e)
@@ -674,11 +723,12 @@ async function refuse() {
   }
 }
 
-async function sendNote() {
+// Note libre (texte) ou événement « information » de la liste (fields : incident_reason_id, note)
+async function sendNote(fields = null) {
   busy.value = true
   try {
     const position = await currentPosition()
-    const payload = { note: noteText.value, ...(position || {}) }
+    const payload = { ...(fields || { note: noteText.value }), ...(position || {}) }
     let offline = offlineEnabled.value && !navigator.onLine
     if (!offline) {
       try {
@@ -691,9 +741,10 @@ async function sendNote() {
     if (offline) keep('note', payload)
     noteText.value = ''
     sheet.value = null
-    toasts.success(offline ? OFFLINE_SAVED : 'Note envoyée.')
+    toasts.success(offline ? OFFLINE_SAVED : (fields ? 'Information envoyée.' : 'Note envoyée.'))
   } catch (e) {
-    toasts.error(apiErrorMessage(e))
+    if (fields) sheetError.value = apiErrorMessage(e)
+    else toasts.error(apiErrorMessage(e))
   } finally {
     busy.value = false
   }
