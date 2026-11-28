@@ -56,7 +56,7 @@ Le script :
 
 1. crée le fichier `.env` de production (mots de passe de la base, clés du temps réel et des notifications
    générés une seule fois) ;
-2. construit les images et démarre les conteneurs ; les migrations s'appliquent au démarrage ;
+2. construit les images, applique les migrations puis démarre les conteneurs ;
 3. demande le **nom de l'entreprise** et le **premier administrateur** (nom, téléphone, mot de passe) ;
 4. active les modules Apache `proxy`, `proxy_http`, `proxy_wstunnel` et `headers` (sans effet sur les
    autres sites), obtient le certificat HTTPS et ajoute le site `app.logisticadelivery.com` ;
@@ -161,9 +161,17 @@ bash deploy/update.sh
 
 Étapes : récupère la dernière version de `main`, construit les nouvelles images pendant que le site reste en
 ligne, **sauvegarde la base** (`/var/backups/<projet>/…_avant-<version>.sql.gz`, les 10 dernières gardées),
-redémarre les conteneurs (quelques secondes ; migrations comprises), puis **vérifie que le site répond**
+applique les migrations (le site reste en ligne), bascule sur la nouvelle version, puis **vérifie que le site répond**
 (`/up` contrôle aussi la base et Redis). Si une étape échoue, elle s'arrête et le dit. Les images sont nommées
 d'après la version ; les 3 précédentes restent sur le serveur pour le retour arrière.
+
+**Coupure pendant la bascule : une fraction de seconde.** Le site est basculé seul, un conteneur à la fois
+(PHP-FPM, puis Nginx) ; les files d'attente, le temps réel et les tâches planifiées redémarrent ensuite, sans effet
+sur le site. Le journal indique « version … en ligne en … s ». Pendant ce court instant, l'interface réessaie seule
+les lectures en échec ; un enregistrement envoyé à ce moment-là affiche une erreur et peut être renvoyé.
+
+Les migrations tournent avec la nouvelle version pendant que l'ancienne sert encore les visites : elles doivent
+rester compatibles avec la version précédente (ajouter avant de retirer).
 
 ### Revenir en arrière
 
@@ -302,7 +310,24 @@ Depuis `/opt/logistica` :
 | Sauvegarde immédiate | `bash deploy/backup.sh` |
 | Versions sur le serveur / retour arrière | `bash deploy/rollback.sh` / `bash deploy/rollback.sh <version>` |
 | État de la mise à jour automatique | `bash deploy/auto-update.sh --status` |
+| Données fictives (préproduction seulement, depuis `/opt/logistica-preprod`) | `docker compose exec -u www-data app php artisan app:preprod-data` |
 | Arrêter / redémarrer | `docker compose stop` / `docker compose up -d` |
+
+**Données fictives de la préproduction** (`app:preprod-data`) : 10 clients
+e-commerce, 2 clients de distribution (un sous contrat mensuel, un à l'unité avec ses propres prix), 2 clients en MAD
+(chacun avec son livreur dédié, du lundi au samedi), 10 livreurs, un dispatcher, un caissier, un agent d'entrepôt et 30 jours de courses (≈ 18 par jour) passées par les
+vrais services : prix, journal, encaissements, versements des livreurs chaque soir, reversements aux clients le
+vendredi. Les courses du jour restent à différentes étapes (à valider, en ramassage, en chemin…). Aucun message ne
+part pendant la génération (WhatsApp, SMS, notifications, webhooks). Comptes en `07 99 …`, mot de passe
+`Preprod2026` (option `--password`). Relançable : les jours déjà remplis sont sautés, donc la relancer le matin
+ajoute seulement les courses du jour. Options : `--days=30`, `--per-day=18`, `--seed=` (mêmes données).
+Distribution et MAD : courses facturées au mois (rien à encaisser), preuve de remise par le nom de la personne qui
+reçoit, aucun message au destinataire ; factures des mois terminés préparées en brouillon. Une relance ajoute ces
+activités aux jours déjà remplis en e-commerce. **Jamais en production.** La commande refuse de tourner si `APP_ENV` n'est pas `local`, `testing` ou `staging`, si
+`APP_URL` est `app.logisticadelivery.com`, ou si une préproduction n'a pas de `PREPROD_ACCESS_CODE`. Les deux
+installations ont chacune leur base et leurs sauvegardes (`/var/backups/logistica` et `/var/backups/logistica-preprod`) :
+ne jamais restaurer une sauvegarde de la préproduction dans la production. Les clients fictifs ont leur propre grille de tarifs (« Clients fictifs (préproduction) ») : les tarifs réglés de
+l'entreprise ne sont pas touchés. Si des courses échouent, la commande affiche les erreurs les plus fréquentes.
 
 Les variables `VITE_*` (temps réel vu du navigateur) sont compilées dans l'interface : après les avoir changées,
 lancez `bash deploy/update.sh`.
@@ -412,6 +437,23 @@ Dans les deux cas, l'application Meta reçoit les messages à l'adresse
 `https://app.logisticadelivery.com/api/webhooks/whatsapp`, avec le jeton de vérification `WHATSAPP_VERIFY_TOKEN`
 du `.env` (généré à l'installation). Pages exigées par Meta : `/confidentialite`, `/conditions` et
 `/confidentialite#suppression`.
+
+### WhatsApp des alertes (QR code)
+
+Les alertes des administrateurs (zones, clients en baisse, livreurs) peuvent partir d'un second numéro
+WhatsApp, à part, relié en scannant un QR code dans **WhatsApp › Connexion** (carte « WhatsApp des alertes
+administrateurs »), sans modèle Meta à faire approuver. Il n'écrit jamais aux clients. La session est tenue par le
+conteneur `whatsapp-qr` (WAHA, moteur léger NOWEB), joignable seulement par les autres conteneurs. La clé
+`WHATSAPP_QR_API_KEY` est créée par `deploy/install.sh` ou, sur une installation existante, par
+`deploy/update.sh`. La session reliée est gardée dans le volume `whatsapp-qr` : une mise à jour ne
+demande pas de nouveau scan.
+
+- Prendre un numéro réservé aux alertes (jamais celui des clients), déjà utilisé normalement quelques jours.
+- Connexion non officielle : WhatsApp peut la couper ou bloquer le numéro. L'application vérifie la session
+  toutes les 5 minutes, la relance si besoin et prévient les administrateurs (cloche et e-mail) quand elle
+  reste déconnectée plus de 10 minutes.
+- Envois espacés de quelques secondes et plafonnés à 30 par heure ; pas de SMS de repli.
+- Dépannage : `docker compose logs --tail=50 whatsapp-qr`.
 
 ## 8. Dépannage
 

@@ -28,6 +28,7 @@ use App\Services\Stock\StockKeeper;
 use App\Support\Money;
 use App\Support\SignatureImage;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -72,8 +73,24 @@ class OrderWorkflow
 
             $reason = $this->resolveReason($order, $context['incident_reason_id'] ?? null);
 
+            // Report ou retour du livreur avec un motif « à valider » : la course reste en échec jusqu'à ce que
+            // l'équipe ou le client confirme (OrderProposals)
+            $proposal = $reason?->validates() && $actor->isCourier()
+                && in_array($to, [OrderStatus::DeliveryFailed, OrderStatus::Rescheduled], true);
+            // Avant le départ (client joint au téléphone) : rien ne change sur la course tant que ce n'est pas validé
+            if ($proposal && $from !== OrderStatus::OutForDelivery) {
+                return $this->proposeBeforeDeparture($actor, $order, $reason, $context);
+            }
+            if ($proposal) {
+                $to = OrderStatus::DeliveryFailed;
+                $context['proposal'] = true;
+                if ($reason->requires_date) {
+                    $this->validateRescheduleDate($context['rescheduled_to'] ?? null);
+                }
+            }
+
             // Un échec avec un motif « report » devient directement un report daté
-            if ($to === OrderStatus::DeliveryFailed && $reason?->requires_date) {
+            if ($to === OrderStatus::DeliveryFailed && $reason?->requires_date && ! $proposal) {
                 $to = OrderStatus::Rescheduled;
             }
 
@@ -88,6 +105,11 @@ class OrderWorkflow
 
             $this->authorizeActor($actor, $order, $from, $to, $context);
             $this->validate($order, $from, $to, $reason, $context);
+
+            // La course avance (nouvelle date, départ en livraison, dépôt…) : le report ou retour à valider est remplacé
+            if ($to !== OrderStatus::DeliveryFailed) {
+                app(OrderProposals::class)->settle($order, $actor);
+            }
 
             $assignment = $this->applyEffects($order, $from, $to, $reason, $context);
             if (in_array($to, [OrderStatus::Cancelled, OrderStatus::Rejected], true)) {
@@ -126,6 +148,10 @@ class OrderWorkflow
                     'pickup_check' => $to === OrderStatus::PickedUp ? ($context['pickup_check'] ?? null) : null,
                 ], fn ($v) => $v !== null),
             ]);
+
+            if ($proposal) {
+                app(OrderProposals::class)->propose($actor, $order, $event, $reason, $context['rescheduled_to'] ?? null, $context['delivery_time'] ?? null);
+            }
 
             // Distribution, MAD : signature de la personne qui a reçu (ou qui a remis au ramassage), gardée avec la course
             if (in_array($to, [OrderStatus::Delivered, OrderStatus::PickedUp], true) && ($signature = $this->decodeSignature($context['signature'] ?? null)) !== null) {
@@ -179,6 +205,40 @@ class OrderWorkflow
         });
     }
 
+    /**
+     * Report ou retour signalé par le livreur avant de partir livrer (le client a appelé) : la mission et le statut
+     * restent tels quels, la proposition attend l'équipe ou le client. Validée, la mission est retirée.
+     */
+    private function proposeBeforeDeparture(User $actor, Order $order, IncidentReason $reason, array $context): Order
+    {
+        $assignment = $order->activeAssignment(AssignmentType::Delivery);
+        if ($assignment === null || $assignment->courier_id !== $actor->courier?->id) {
+            throw new AuthorizationException('Cette livraison ne vous est pas confiée.');
+        }
+        if (! $reason->appliesTo('delivery')) {
+            throw new BusinessRuleException('Ce motif ne s\'applique pas à cette étape.', 'incident_reason_id');
+        }
+        $this->validateReason($order, $reason, $context);
+        if ($reason->requires_date) {
+            $this->validateRescheduleDate($context['rescheduled_to'] ?? null);
+        }
+
+        $event = $this->journal->record($order, $actor, OrderEventType::Incident, [
+            ...(isset($context['occurred_at']) ? ['created_at' => $context['occurred_at']] : []),
+            'assignment_id' => $assignment->id,
+            'from_status' => $order->status,
+            'incident_reason_id' => $reason->id,
+            'rescheduled_to' => $reason->requires_date ? $context['rescheduled_to'] : null,
+            'note' => $context['note'] ?? null,
+            'lat' => $context['lat'] ?? null,
+            'lng' => $context['lng'] ?? null,
+            'meta' => array_filter(['before_departure' => true, 'delivery_time' => $context['delivery_time'] ?? null]),
+        ]);
+        app(OrderProposals::class)->propose($actor, $order, $event, $reason, $context['rescheduled_to'] ?? null, $context['delivery_time'] ?? null);
+
+        return $order;
+    }
+
     private function resolveReason(Order $order, ?int $reasonId): ?IncidentReason
     {
         if ($reasonId === null) {
@@ -196,6 +256,11 @@ class OrderWorkflow
 
     private function authorizeActor(User $actor, Order $order, OrderStatus $from, OrderStatus $to, array $context = []): void
     {
+        // Report proposé par le livreur et validé par l'équipe ou le client (OrderProposals vérifie qui valide)
+        if (! empty($context['proposal_approved']) && $to === OrderStatus::Rescheduled) {
+            return;
+        }
+
         // Déclarer un colis perdu engage la caisse : administrateur (dispatch + finance) uniquement
         if ($to === OrderStatus::Lost) {
             if ($actor->can(Permission::OrdersDispatch->value) && $actor->can(Permission::FinanceManage->value)) {
@@ -252,6 +317,13 @@ class OrderWorkflow
                 OrderStatus::Returning, OrderStatus::Returned => $holds(AssignmentType::Return),
                 default => false,
             };
+
+            // Remise au client confirmée par lui (ou remise de secours) quand l'entreprise l'exige : jamais par la simple
+            // étape « rendu » (la preuve est un bon de retour ou une remise, jamais une valeur venue de la requête)
+            if ($allowed && $to === OrderStatus::Returned && $order->company?->return_confirmation
+                && ! (($context['return_proof'] ?? null) instanceof Model)) {
+                throw new BusinessRuleException('Faites confirmer la remise par le client : touchez « Remettre au client ».', 'status');
+            }
 
             // Livraison prévue un autre jour (réglage par activité) : à régler avec l'agence
             if ($allowed && in_array($to, [OrderStatus::OutForDelivery, OrderStatus::Delivered, OrderStatus::DeliveryFailed, OrderStatus::Rescheduled], true)
@@ -310,6 +382,9 @@ class OrderWorkflow
     {
         $stage = $from->isBeforePickup() ? 'pickup' : 'delivery';
 
+        if ($reason?->isNote()) {
+            throw new BusinessRuleException("« {$reason->label} » est une simple information : envoyez-la comme note, la course continue.", 'incident_reason_id');
+        }
         if ($reason !== null && ! $reason->appliesTo($stage)) {
             throw new BusinessRuleException('Ce motif ne s\'applique pas à cette étape.', 'incident_reason_id');
         }
@@ -589,9 +664,12 @@ class OrderWorkflow
 
                 if ($to === OrderStatus::Rescheduled) {
                     $order->delivery_scheduled_date = $context['rescheduled_to'];
+                    // Heure précise demandée par le client avec la nouvelle date, sinon plus d'heure
+                    $order->delivery_time = $context['delivery_time'] ?? null;
                 }
 
-                if ($reason?->triggers_return) {
+                // Retour à valider : il ne part qu'une fois confirmé (OrderProposals)
+                if ($reason?->triggers_return && empty($context['proposal'])) {
                     $order->markForReturn(ReturnCause::Refused);
                 } elseif ($order->attempts_count >= $order->max_attempts) {
                     $order->markForReturn(ReturnCause::MaxAttempts);

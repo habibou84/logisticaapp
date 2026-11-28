@@ -95,6 +95,8 @@ else
     env_set TRUSTED_PROXIES '*'
     [[ -n "$EMAIL" ]] && env_set VAPID_SUBJECT "mailto:$EMAIL"
     env_set WHATSAPP_VERIFY_TOKEN "$(random 16)"
+    # WhatsApp des alertes (QR code) : clé entre l'application et le conteneur « whatsapp-qr »
+    env_set WHATSAPP_QR_API_KEY "$(random 40)"
     if [[ "$INSTANCE" == preprod ]]; then
         # Préproduction : jamais de message réel à un client ou un livreur, page de code d'accès avant tout,
         # erreurs Sentry rangées à part (environnement « staging »), chaque commit de main installé
@@ -128,6 +130,9 @@ if [[ -z "$(env_get VAPID_PUBLIC_KEY)" ]]; then
     env_set VAPID_PUBLIC_KEY "$(echo "$vapid" | grep '^VAPID_PUBLIC_KEY=' | cut -d= -f2- | tr -d '\r')"
     env_set VAPID_PRIVATE_KEY "$(echo "$vapid" | grep '^VAPID_PRIVATE_KEY=' | cut -d= -f2- | tr -d '\r')"
 fi
+
+step "Base de données (migrations, rôles et droits)"
+compose run --rm -T -e CONTAINER_ROLE=migrate app
 
 step "Démarrage des conteneurs"
 compose up -d --remove-orphans --wait

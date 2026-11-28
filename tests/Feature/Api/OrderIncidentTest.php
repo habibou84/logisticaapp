@@ -75,7 +75,7 @@ class OrderIncidentTest extends TestCase
         ])->assertOk()
             ->assertJsonPath('data.status', 'delivery_failed')
             ->assertJsonPath('data.attempts_count', 1)
-            ->assertJsonPath('data.last_incident.label', 'Destinataire injoignable');
+            ->assertJsonPath('data.last_incident.label', 'Le destinataire ne répond pas au téléphone');
 
         $event = $order->events()->latest('id')->first();
         $this->assertSame('incident', $event->type->value);
@@ -85,6 +85,8 @@ class OrderIncidentTest extends TestCase
 
     public function test_postponement_reason_becomes_a_dated_reschedule_without_counting_an_attempt(): void
     {
+        // Motif réglé sans validation : le report prend effet tout de suite (sinon : OrderProposalTest)
+        IncidentReason::where('code', 'postponed')->update(['needs_validation' => false]);
         $order = $this->orderOutForDelivery();
         $date = today()->addDays(2)->toDateString();
 
@@ -160,6 +162,7 @@ class OrderIncidentTest extends TestCase
 
     public function test_refusal_triggers_a_return_request(): void
     {
+        IncidentReason::where('code', 'refused')->update(['needs_validation' => false]);
         $order = $this->orderOutForDelivery();
 
         Notification::fake();
