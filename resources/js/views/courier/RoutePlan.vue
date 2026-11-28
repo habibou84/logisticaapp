@@ -30,7 +30,7 @@
       <ol class="m-card divide-y overflow-hidden">
         <li v-for="(s, i) in route.stops" :key="s.assignment_ids[0]" class="flex items-start gap-3 p-3">
           <span :class="['grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold text-white', s.is_express ? 'bg-red-600' : 'bg-[var(--app-color)]']">{{ i + 1 }}</span>
-          <RouterLink :to="`/livreur/missions/${s.assignment_ids[0]}`" class="min-w-0 flex-1">
+          <RouterLink :to="stopLink(s)" class="min-w-0 flex-1">
             <span class="block font-semibold">{{ [...new Set(s.orders.map((o) => o.recipient))].join(', ') }}</span>
             <span class="block text-sm font-medium text-slate-800"><template v-for="(t, k) in tasks(s)" :key="t.icon"><template v-if="k"> · </template><Icone :nom="t.icon" taille="petite" class="inline" /> {{ t.text }}</template></span>
             <span class="block text-sm text-slate-600"><Icone nom="adresse" taille="petite" class="inline" /> {{ s.zone }}<template v-if="s.address"> · {{ s.address }}</template></span>
@@ -71,6 +71,12 @@ function tasks(stop) {
     const n = stop.orders.filter((o) => o.type === type).length
     return n ? { icon, text: `${verb}${n > 1 ? ` ${n} colis` : ''}` } : null
   }).filter(Boolean)
+}
+// Arrêt de retours chez un même client : l'écran de tous ses colis ; sinon la première mission de l'arrêt
+function stopLink(stop) {
+  const merchants = new Set(stop.orders.map((o) => o.merchant_id))
+  if (stop.orders.every((o) => o.type === 'return') && merchants.size === 1 && stop.orders[0].merchant_id) return `/livreur/retour/${stop.orders[0].merchant_id}`
+  return `/livreur/missions/${stop.assignment_ids[0]}`
 }
 const route = ref(null)
 const loading = ref(true)

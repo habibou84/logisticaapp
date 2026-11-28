@@ -65,7 +65,9 @@
 
     <!-- Argent et colis -->
     <section class="m-card p-4 space-y-2">
-      <p v-if="billed && mission.type !== 'pickup'" class="rounded-xl bg-slate-50 p-3 text-slate-700">
+      <!-- Retour : on rapporte le colis, aucun encaissement -->
+      <p v-if="mission.type === 'return'" class="rounded-xl bg-slate-50 p-3 font-semibold text-slate-700"><Icone nom="retourner" taille="petite" class="inline" /> Colis à rendre · rien à encaisser</p>
+      <p v-else-if="billed && mission.type !== 'pickup'" class="rounded-xl bg-slate-50 p-3 text-slate-700">
         Rien à encaisser : course facturée au client chaque mois.
         <span v-if="proofList" class="block text-sm">À la remise : {{ proofList }}.</span>
       </p>
@@ -447,11 +449,12 @@ const primary = computed(() => {
   if (t === 'delivery' && s === 'out_for_delivery') return { icon: 'valider', label: shipping.value ? 'Colis expédié' : 'Colis livré', class: 'm-btn bg-action text-white', action: openDelivered }
   if (t === 'return' && s === 'return_assigned') return { icon: 'retourner', label: 'Je rapporte le colis', class: 'm-btn-primary', action: () => move('returning') }
   // Remise confirmée par le client (réglage de l'entreprise) : QR code à lui faire scanner
-  if (t === 'return' && ['return_assigned', 'returning'].includes(s) && auth.user?.company?.return_confirmation && order.value.merchant?.id && !order.value.return_slip_id) {
+  // (colis sur un bon de retour compris : une seule remise pour tous les colis du client)
+  if (t === 'return' && ['return_assigned', 'returning'].includes(s) && auth.user?.company?.return_confirmation && order.value.merchant?.id) {
     return { icon: 'valider', label: 'Remettre au client', class: 'm-btn bg-action text-white', action: () => router.push(`/livreur/remise/${order.value.merchant.id}`) }
   }
-  // Colis sur un bon de retour : remise signée depuis l'écran du bon
-  if (t === 'return' && ['return_assigned', 'returning'].includes(s) && auth.user?.company?.return_confirmation && order.value.return_slip_id) {
+  // Sans confirmation demandée : colis d'un bon de retour remis avec la signature, depuis l'écran du bon
+  if (t === 'return' && ['return_assigned', 'returning'].includes(s) && order.value.return_slip_id) {
     return { icon: 'valider', label: 'Remettre au client (bon de retour)', class: 'm-btn bg-action text-white', action: () => router.push(`/livreur/retours/${order.value.return_slip_id}`) }
   }
   if (t === 'return' && ['return_assigned', 'returning'].includes(s)) return { icon: 'valider', label: 'Colis rendu au client', class: 'm-btn bg-action text-white', action: () => move('returned') }
