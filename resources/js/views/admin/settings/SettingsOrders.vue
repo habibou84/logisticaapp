@@ -129,7 +129,8 @@
             <span class="block text-slate-600">
               À la remise, le livreur affiche un QR code : le client le scanne, WhatsApp s'ouvre sur votre numéro avec le message déjà écrit,
               il touche Envoyer. Sans scan, il écrit « retour » à votre numéro ou confirme dans son application. Sans téléphone : signature ou
-              photo et motif, l'agence vérifie (Courses › Retours clients). Le bon de retour signé reste possible.
+              photo et motif, l'agence vérifie (Courses › Retours clients). Les colis d'un bon de retour se remettent de la même façon.
+              Décoché : la simple étape « rendu » suffit, et le bon de retour se fait signer.
             </span>
           </span>
         </label>

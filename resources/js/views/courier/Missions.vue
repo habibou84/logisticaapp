@@ -69,8 +69,8 @@
       </div>
     </div>
 
-    <!-- Bons de retour à remettre aux clients -->
-    <RouterLink v-for="s in returnSlips" :key="s.id" :to="`/livreur/retours/${s.id}`" class="tap block rounded-2xl bg-rose-600 text-white p-4 active:bg-rose-700">
+    <!-- Bons de retour à remettre aux clients (remise signée : entreprise qui ne demande pas de confirmation) -->
+    <RouterLink v-for="s in (withQr ? [] : returnSlips)" :key="s.id" :to="`/livreur/retours/${s.id}`" class="tap block rounded-2xl bg-rose-600 text-white p-4 active:bg-rose-700">
       <span class="block font-semibold"><Icone nom="bon-retour" taille="normale" class="inline" /> {{ s.orders_count }} colis à rendre à {{ s.merchant.business_name }}</span>
       <span class="block text-sm text-white/80">Bon {{ s.reference }} · faites signer le client à la remise →</span>
     </RouterLink>
@@ -130,10 +130,28 @@
       text="Les nouvelles missions apparaissent ici automatiquement."
     />
 
-    <!-- Plusieurs colis chez la même boutique : une seule mission ; livraisons d'un même lot à la suite -->
+    <!-- Plusieurs colis chez la même boutique : une seule mission ; retours d'un même client : une seule carte ;
+         livraisons d'un même lot à la suite -->
     <template v-for="c in cards" :key="c.key">
       <p v-if="c.lotHeader" class="px-1 pt-1 text-xs font-bold uppercase tracking-wide text-slate-600">Lot · {{ c.lotHeader.name }} ({{ c.lotHeader.count }})</p>
-      <RouterLink v-if="c.group" :to="`/livreur/ramassage/${c.key}`" class="block m-card p-4 active:bg-slate-50">
+      <RouterLink v-if="c.returnGroup" :to="`/livreur/retour/${c.returnGroup}`" class="block m-card p-4 active:bg-slate-50">
+        <div class="flex items-start gap-3">
+          <span class="h-11 w-11 shrink-0 rounded-xl grid place-items-center bg-rose-100 text-rose-800"><Icone nom="retourner" taille="grande" /></span>
+          <div class="flex-1 min-w-0">
+            <p class="font-semibold truncate">{{ c.first.order.merchant?.business_name || c.first.order.pickup.contact_name }}</p>
+            <p class="text-sm text-slate-600 truncate"><Icone nom="adresse" taille="petite" class="inline" /> {{ c.first.order.pickup.zone_name }}<template v-if="c.first.order.pickup.address"> · {{ c.first.order.pickup.address }}</template></p>
+            <p class="mt-0.5 text-sm font-semibold text-slate-700">{{ c.missions.length }} colis à rendre · rien à encaisser</p>
+            <div class="flex flex-wrap items-center gap-2 mt-2">
+              <span v-if="c.toAccept" class="rounded-full bg-amber-100 text-amber-800 text-xs font-semibold px-2 py-0.5">{{ c.toAccept }} à accepter</span>
+              <span v-if="c.returning" class="rounded-full bg-indigo-100 text-indigo-800 text-xs font-semibold px-2 py-0.5">En route</span>
+              <span v-if="c.offline" class="inline-flex items-center gap-1 rounded-full bg-sky-100 text-sky-800 text-xs font-semibold px-2 py-0.5"><Icone nom="sablier" taille="petite" />À envoyer</span>
+              <span v-if="c.gain" class="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold px-2 py-0.5" title="Votre gain prévu"><Icone nom="gain" taille="petite" />+ {{ money(c.gain) }}</span>
+            </div>
+          </div>
+          <span class="text-slate-400 text-xl">›</span>
+        </div>
+      </RouterLink>
+      <RouterLink v-else-if="c.group" :to="`/livreur/ramassage/${c.key}`" class="block m-card p-4 active:bg-slate-50">
         <div class="flex items-start gap-3">
           <span class="h-11 w-11 shrink-0 rounded-xl grid place-items-center text-indigo-800 bg-indigo-100"><Icone nom="marchand" taille="grande" /></span>
           <div class="flex-1 min-w-0">
@@ -220,6 +238,8 @@ const toasts = useToastStore()
 const missions = ref([])
 const wallet = ref(null)
 const returnSlips = ref([])
+// Remise confirmée par le client (QR code) : les colis d'un bon se remettent avec les autres, depuis la carte du client
+const withQr = computed(() => !!auth.user?.company?.return_confirmation)
 const loading = ref(true)
 const stale = ref(false)
 const error = ref('')
@@ -271,11 +291,12 @@ function fieldEventSent(result) {
   loadEvents()
   load()
 }
-// Ramassages : colis d'une même boutique (même adresse) regroupés en une carte
+// Ramassages : colis d'une même boutique (même adresse) regroupés en une carte ; retours : une carte par client
 const cards = computed(() => {
   const groups = new Map()
   for (const m of visible.value) {
-    const key = m.type === 'pickup' && m.pickup_group ? m.pickup_group : `m${m.id}`
+    const merchant = m.order?.merchant?.id ?? m.order?.merchant_id
+    const key = m.type === 'pickup' && m.pickup_group ? m.pickup_group : (m.type === 'return' && merchant ? `retour-${merchant}` : `m${m.id}`)
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(m)
   }
@@ -288,6 +309,8 @@ const cards = computed(() => {
     return {
       lotHeader: header,
       key,
+      returnGroup: list[0].type === 'return' && key.startsWith('retour-') ? key.slice(7) : null,
+      returning: list.some((m) => m.order.status === 'returning'),
       group: list.length > 1,
       first: list[0],
       missions: list,

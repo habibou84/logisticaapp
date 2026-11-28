@@ -106,7 +106,7 @@ const cards = computed(() => {
     {
       to: '/admin/retours', label: 'Retours clients', icon: 'retour', permission: 'orders.dispatch', active: route.path === '/admin/retours',
       number: r?.to_return ?? null, unit: 'colis à rendre',
-      lines: r ? [`${r.to_assign || 0} à mettre sur un bon · ${r.assigned || 0} confié${s(r.assigned || 0)} à un livreur`, ...(r.merchants ? [`chez ${plural(r.merchants, 'client', 'clients')}`] : [])] : [],
+      lines: r ? [`${r.to_assign || 0} à confier · ${r.assigned || 0} confié${s(r.assigned || 0)} à un livreur`, ...(r.merchants ? [`chez ${plural(r.merchants, 'client', 'clients')}`] : [])] : [],
       alert: r?.oldest_days ? `Le plus ancien attend depuis ${plural(r.oldest_days, 'jour', 'jours')}` : '',
       alertClass: 'bg-amber-50 text-amber-900', badge: r?.to_assign || 0,
     },
