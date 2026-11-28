@@ -55,11 +55,5 @@ npm run build                                      # build front-end
 Si PostgreSQL ou Redis sont arrêtés : `service postgresql start; service redis-server start`.
 Attention aux écarts SQLite / PostgreSQL (dates : utiliser `DATE()`, pas `CAST(... AS DATE)`).
 
-## Contrat avec Jibiat Marchand
-- L'API publique et les webhooks suivent le contrat de `habibou84/socle` (`contract/v1`), vérifié par
-  `tests/Feature/Api/PublicContractTest.php`.
-- Ajouter un champ, un statut ou un événement : libre (version 1.x suivante du contrat, Jibiat Marchand d'abord prêt).
-- Retirer, renommer ou changer le type d'un champ : interdit sans nouvelle version majeure annoncée des deux côtés.
-- Un changement de socle se fait dans son dépôt, puis `composer update habibou84/socle` ici et dans Jibiat Marchand.
 
 
