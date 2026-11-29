@@ -1,81 +1,105 @@
 <template>
-  <form ref="formEl" class="space-y-5" @submit.prevent="submit()" @keydown.ctrl.enter.prevent="submit()">
-    <div v-if="error" class="rounded bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2">{{ error }}</div>
+  <!-- Même déroulé que l'application client (Nouvelle course), avec ce que l'équipe a en plus -->
+  <form ref="formEl" class="flex flex-col gap-6 lg:flex-row lg:items-start" @submit.prevent="submit()" @keydown.ctrl.enter.prevent="submit()">
+    <div class="min-w-0 flex-1 space-y-5">
+      <div v-if="error" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{{ error }}</div>
 
-    <section v-if="!isMerchant" class="card p-4">
-      <label class="label" for="merchant">Client *</label>
-      <SearchSelect
-        id="merchant" v-model="form.merchant_id" placeholder="Choisir…" :allow-empty="false" :empty-value="null" required
-        :options="merchants.map((m) => ({ value: m.id, label: m.business_name, search: m.phone }))"
-      />
-      <p v-if="errors.merchant_id" class="field-error">{{ errors.merchant_id[0] }}</p>
-    </section>
+      <!-- Client et activité -->
+      <section v-if="!isMerchant || activityChoices.length > 1" class="card space-y-4 p-5">
+        <h3 class="flex items-center gap-2.5 text-lg font-semibold"><span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100"><Icone :nom="isMerchant ? 'course' : 'marchand'" /></span>{{ isMerchant ? 'Pour quelle activité ?' : 'Pour quel client ?' }}</h3>
+        <div v-if="!isMerchant">
+          <label class="label" for="merchant">Client <span class="text-red-600">*</span></label>
+          <SearchSelect
+            id="merchant" v-model="form.merchant_id" placeholder="Nom ou téléphone du client…" :allow-empty="false" :empty-value="null" required
+            :options="merchants.map((m) => ({ value: m.id, label: m.business_name, search: m.phone }))"
+          />
+          <p v-if="errors.merchant_id" class="field-error">{{ errors.merchant_id[0] }}</p>
+        </div>
+        <!-- Client à plusieurs activités : la course en choisit une (facturation, suivi et équipes à part) -->
+        <div v-if="activityChoices.length > 1">
+          <p v-if="!isMerchant" class="label">Pour quelle activité ? <span class="text-red-600">*</span></p>
+          <ChoiceCards v-model="form.activity" :options="activityCards" :columns="activityCards.length === 2 ? 2 : 3" label="Activité de la course" />
+          <p v-if="errors.activity" class="field-error">{{ errors.activity[0] }}</p>
+        </div>
+        <p v-if="billed && billingPlan" class="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-succes">
+          <Icone nom="contrat" taille="petite" class="mt-0.5 shrink-0" />
+          <span>
+            {{ billingPlan.lot_name || billingPlan.formula_label }} en cours : rien à encaisser, la course passe sur la facture du mois.
+            <template v-if="billingPlan.couriers?.length"><br>Confiée à {{ billingPlan.couriers.length > 1 ? 'ses livreurs attitrés' : 'son livreur attitré' }} : {{ billingPlan.couriers.map((c) => c.name).join(', ') }} (aux jours et horaires de la mise à disposition).</template>
+          </span>
+        </p>
+        <!-- Distribution, MAD sans contrat ni lot en cours : la course ne peut pas être facturée -->
+        <p v-else-if="billed && client" class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {{ client.business_name }} n'a pas de {{ form.activity === 'mad' ? 'contrat MAD' : 'contrat ni de lot de distribution' }} en cours :
+          créez-le d'abord dans <RouterLink :to="{ path: '/admin/contrats', query: { activity: form.activity } }" class="font-semibold underline">Contrats</RouterLink>.
+        </p>
+      </section>
 
-    <!-- Client à plusieurs activités : la course en choisit une (facturation, suivi et équipes à part) -->
-    <section v-if="activityChoices.length > 1" class="card p-4">
-      <p class="label">Activité *</p>
-      <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Activité">
-        <button
-          v-for="a in activityChoices" :key="a.value" type="button" role="radio" :aria-checked="form.activity === a.value"
-          :class="['rounded-full px-3 py-1 text-sm ring-1', form.activity === a.value ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white ring-slate-300']"
-          @click="form.activity = a.value"
-        >
-          {{ a.label }}
-        </button>
-      </div>
-      <p v-if="errors.activity" class="field-error">{{ errors.activity[0] }}</p>
-    </section>
+      <!-- Client à départements (distribution, MAD) : qui envoie, vers qui -->
+      <DepartmentFields v-if="billed && departments.all.value.length" :form="form" :all="departments.all.value" :senders="departments.senders.value" :settings="departments.settings.value" :errors="errors" />
 
-    <!-- Client à départements (distribution, MAD) : qui envoie, vers qui -->
-    <DepartmentFields v-if="billed && departments.all.value.length" :form="form" :all="departments.all.value" :senders="departments.senders.value" :settings="departments.settings.value" :errors="errors" />
+      <PasteMessage v-if="!form.to_department_id" :merchant-id="merchantId" @parsed="applyParsed" />
 
-    <PasteMessage v-if="!form.to_department_id" :merchant-id="merchantId" @parsed="applyParsed" />
-
-    <section class="card p-4 space-y-3">
-      <h3 class="font-semibold">{{ form.to_department_id ? 'Livraison' : 'Destinataire et livraison' }}</h3>
-      <p v-if="form.to_department_id" class="text-sm text-slate-600">Courrier interne : adresse et responsable du département destinataire.</p>
-      <div class="grid sm:grid-cols-2 gap-3">
-        <template v-if="!form.to_department_id">
-        <!-- Annuaire des destinations (distribution, MAD) -->
+      <!-- 1. Le destinataire -->
+      <section v-if="!form.to_department_id" class="card space-y-4 p-5">
+        <h3 class="flex items-center gap-2.5 text-lg font-semibold"><span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100"><Icone nom="client" /></span>Le destinataire</h3>
+        <!-- Annuaire des destinations (distribution, MAD) : la fiche se remplit toute seule -->
         <DestinationSearch
-          v-if="directory" class="sm:col-span-2" :selected="destination" :merchant-id="merchantId"
+          v-if="directory" :selected="destination" :merchant-id="merchantId"
           @pick="pickDestination" @clear="destination = null; clearDestination(form)" @use-phone="(p) => (form.recipient_phone = p)"
         />
-        <div class="relative">
-          <label class="label" for="phone">Téléphone * <span v-if="parsed.recipient_phone" class="check">à vérifier</span></label>
-          <input
-            id="phone" v-model="form.recipient_phone" :class="['input', mark('recipient_phone')]" required inputmode="tel"
-            placeholder="07 00 00 00 00" autocomplete="off" @input="touched('recipient_phone'); searchRecipients()" @blur="checkDuplicates"
-          >
-          <ul v-if="suggestions.length" class="absolute z-10 mt-1 w-full bg-white border rounded shadow max-h-48 overflow-y-auto">
-            <li v-for="r in suggestions" :key="r.id" class="px-3 py-2 text-sm hover:bg-slate-50 cursor-pointer" @click="pickRecipient(r)">
-              <span class="font-medium">{{ r.name || 'Sans nom' }}</span> · {{ r.phone }}
-              <span v-if="r.failed_count" class="text-xs text-red-600"> · {{ r.failed_count }} échec(s)</span>
-            </li>
-          </ul>
-          <p v-if="errors.recipient_phone" class="field-error">{{ errors.recipient_phone[0] }}</p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label class="label" for="phone">Téléphone <span class="text-red-600">*</span> <span v-if="parsed.recipient_phone" class="check">à vérifier</span></label>
+            <input
+              id="phone" v-model="form.recipient_phone" :class="['input min-h-11 text-base', mark('recipient_phone')]" required inputmode="tel"
+              placeholder="07 00 00 00 00" autocomplete="off" @input="touched('recipient_phone'); searchRecipients()" @blur="checkDuplicates"
+            >
+            <p v-if="errors.recipient_phone" class="field-error">{{ errors.recipient_phone[0] }}</p>
+          </div>
+          <div>
+            <label class="label" for="name">Nom <span class="font-normal text-texte-secondaire">(facultatif)</span> <span v-if="parsed.recipient_name" class="check">à vérifier</span></label>
+            <input id="name" v-model="form.recipient_name" :class="['input min-h-11 text-base', mark('recipient_name')]" placeholder="Ex. : Jean Kouadio" @input="touched('recipient_name')">
+          </div>
         </div>
+        <!-- Destinataire déjà enregistré chez ce client : nom et adresse en un clic -->
+        <div v-for="r in suggestions" :key="r.id" class="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm">
+          <Icone nom="client" class="shrink-0 text-succes" />
+          <span class="min-w-0 flex-1">
+            <strong>{{ r.name || 'Sans nom' }}</strong> · {{ localPhone(r.phone) }}
+            <span class="block truncate text-texte-secondaire">
+              {{ r.deliveries_count ? `Déjà livré ${r.deliveries_count} fois` : 'Déjà enregistré' }}<template v-if="zoneLabel(r.zone_id)"> · {{ zoneLabel(r.zone_id) }}</template>
+            </span>
+            <span v-if="r.failed_count" class="block text-critique">{{ r.failed_count }} livraison(s) échouée(s)</span>
+          </span>
+          <button type="button" class="btn-primary min-h-9 px-3" @click="pickRecipient(r)">Utiliser</button>
+        </div>
+        <div v-if="duplicates.length" class="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <Icone nom="alerte" taille="petite" class="mt-0.5 shrink-0" />
+          <span>
+            Déjà {{ duplicates.length }} course(s) pour ce destinataire chez ce client ces dernières 24 h :
+            <RouterLink v-for="d in duplicates" :key="d.id" :to="`${auth.homeRoute}/courses/${d.id}`" target="_blank" class="ml-1 underline">
+              {{ d.tracking_code }} ({{ d.status_label }}, {{ d.delivery_zone_name }}, {{ money(d.cod_amount) }})
+            </RouterLink>
+          </span>
+        </div>
+      </section>
+      <p v-else class="card p-5 text-sm text-texte-secondaire">Courrier interne : la course va à l'adresse et au responsable du département destinataire.</p>
+
+      <!-- 2. Où livrer -->
+      <section v-if="!form.to_department_id" class="card space-y-4 p-5">
+        <h3 class="flex items-center gap-2.5 text-lg font-semibold"><span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100"><Icone nom="adresse" /></span>Où livrer</h3>
         <div>
-          <label class="label" for="name">Nom <span v-if="parsed.recipient_name" class="check">à vérifier</span></label>
-          <input id="name" v-model="form.recipient_name" :class="['input', mark('recipient_name')]" @input="touched('recipient_name')">
-        </div>
-        <div v-if="duplicates.length" class="sm:col-span-2 rounded bg-amber-50 border border-amber-200 text-amber-900 text-sm px-3 py-2">
-          <Icone nom="alerte" taille="petite" class="inline align-text-bottom" /> Déjà {{ duplicates.length }} course(s) pour ce destinataire chez ce client ces dernières 24 h :
-          <RouterLink v-for="d in duplicates" :key="d.id" :to="`${auth.homeRoute}/courses/${d.id}`" target="_blank" class="underline ml-1">
-            {{ d.tracking_code }} ({{ d.status_label }}, {{ d.delivery_zone_name }}, {{ money(d.cod_amount) }})
-          </RouterLink>
-        </div>
-        <div class="sm:col-span-2">
           <p v-if="parsed.delivery_zone_id" class="mb-1 text-sm"><span class="check">Lieu de livraison à vérifier</span></p>
           <CommuneQuartier
             id="zone" v-model="form.delivery_zone_id" :zones="zones" required commune-label="Commune ou ville de livraison"
             :input-class="['input', mark('delivery_zone_id')]" @update:model-value="touched('delivery_zone_id')" @added="(z) => zones.push(z)"
           />
-          <div v-if="zoneChoices.length > 1" class="flex flex-wrap items-center gap-2 mt-1 text-sm">
-            <span class="text-slate-600">Ou peut-être :</span>
+          <div v-if="zoneChoices.length > 1" class="mt-2 flex flex-wrap items-center gap-2 text-sm">
+            <span class="text-texte-secondaire">D'après le message :</span>
             <button
               v-for="z in zoneChoices" :key="z.id" type="button"
-              :class="['rounded-full px-3 py-0.5 ring-1', form.delivery_zone_id === z.id ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white ring-slate-300']"
+              :class="['rounded-full px-3 py-1 ring-1', form.delivery_zone_id === z.id ? 'bg-texte text-white ring-texte' : 'bg-white ring-slate-300']"
               @click="form.delivery_zone_id = z.id"
             >
               {{ z.full_name }}
@@ -83,196 +107,121 @@
           </div>
           <p v-if="errors.delivery_zone_id" class="field-error">{{ errors.delivery_zone_id[0] }}</p>
         </div>
-        <div class="sm:col-span-2">
+        <div>
           <label class="label" for="address">Adresse et repère <span v-if="parsed.delivery_address" class="check">à vérifier</span></label>
           <input id="address" v-model="form.delivery_address" :class="['input', mark('delivery_address')]" placeholder="Ex. : Siporex, résidence Les Palmiers, face pharmacie" @input="touched('delivery_address')">
         </div>
-        </template>
-        <div id="when-field" class="sm:col-span-2">
-          <p class="label">Quand livrer ? <span class="text-red-600">*</span></p>
-          <div class="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Jour de livraison">
-            <button
-              v-for="w in deliveryOptions" :key="w.value" type="button" role="radio" :aria-checked="when === w.value" :disabled="w.disabled"
-              :class="['rounded-full px-3 py-1 text-sm ring-1 disabled:opacity-40 disabled:cursor-not-allowed', when === w.value ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white ring-slate-300', errors.when ? 'ring-red-500' : '']"
-              @click="when = w.value"
-            >
-              {{ w.label }} <span class="opacity-70">· {{ w.description }}</span>
-            </button>
-            <input v-if="when === 'other'" v-model="form.delivery_scheduled_date" type="date" :min="minDate" class="input w-auto" aria-label="Jour de livraison">
-            <select v-model="form.delivery_time_slot" class="input w-auto" aria-label="Créneau">
-              <option :value="null">Créneau indifférent</option>
-              <option value="08-12">Matin (8h-12h)</option>
-              <option value="12-16">Après-midi (12h-16h)</option>
-              <option value="16-20">Soir (16h-20h)</option>
-            </select>
-          </div>
-          <p v-if="closed" class="text-xs text-slate-600 mt-1"><Icone nom="jour-ferme" taille="petite" class="inline align-text-bottom" /> {{ closedReason }} : le ramassage peut quand même se faire aujourd'hui.</p>
-          <p v-if="dateSummary" class="text-sm font-medium mt-1"><Icone v-if="form.delivery_scheduled_date" nom="date" taille="petite" class="inline align-text-bottom" /> {{ dateSummary }}</p>
-          <p v-if="errors.when" class="field-error">{{ errors.when[0] }}</p>
-          <p v-if="errors.delivery_scheduled_date" class="field-error">{{ errors.delivery_scheduled_date[0] }}</p>
+      </section>
+
+      <!-- 3. Distribution, MAD : l'envoi (rien à encaisser, facture du mois) -->
+      <section v-if="billingPlan" class="card space-y-4 p-5">
+        <h3 class="flex items-center gap-2.5 text-lg font-semibold"><span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100"><Icone nom="course" /></span>L'envoi</h3>
+        <!-- Ce qui attend le livreur : preuve de remise (réglages) -->
+        <p v-if="proofText" class="text-sm text-texte-secondaire">À la remise, le livreur relèvera : {{ proofText }}.</p>
+        <!-- Lots ponctuels du client : la course en fait partie, ou relève du contrat du mois -->
+        <div v-if="lots.length">
+          <label class="label" for="lot">Lot</label>
+          <select id="lot" v-model="form.billing_plan_id" class="input">
+            <option v-if="contractPlan" :value="null">{{ contractPlan.formula_label }} (contrat du mois)</option>
+            <option v-for="l in lots" :key="l.id" :value="l.id">{{ l.lot_name }} · {{ l.lot_quantity }} colis</option>
+          </select>
+          <p v-if="errors.billing_plan_id" class="field-error">{{ errors.billing_plan_id[0] }}</p>
         </div>
-      </div>
-    </section>
-
-    <!-- Distribution, MAD sans contrat ni lot en cours : la course ne peut pas être facturée -->
-    <p v-if="billed && client && !billingPlan" class="card p-4 bg-amber-50 border-amber-200 text-sm text-amber-900">
-      {{ client.business_name }} n'a pas de {{ form.activity === 'mad' ? 'contrat MAD' : 'contrat ni de lot de distribution' }} en cours :
-      créez-le d'abord dans <RouterLink :to="{ path: '/admin/contrats', query: { activity: form.activity } }" class="font-semibold underline">Contrats</RouterLink>.
-    </p>
-
-    <!-- Client sous formule (distribution, MAD) : l'envoi passe sur la facture du mois -->
-    <section v-if="billingPlan" class="card p-4 space-y-3">
-      <div>
-        <h3 class="font-semibold">Envoi</h3>
-        <!-- Ce qui attend le livreur : preuve de remise (réglages), livreurs attitrés (MAD) -->
-        <p v-if="proofText" class="text-sm text-slate-600">À la remise, le livreur relèvera : {{ proofText }}.</p>
-        <p v-if="billingPlan.couriers?.length" class="text-sm text-violet-800">
-          Confiée à {{ billingPlan.couriers.length > 1 ? 'ses livreurs attitrés' : 'son livreur attitré' }} : {{ billingPlan.couriers.map((c) => c.name).join(', ') }} (aux jours et horaires de la mise à disposition).
-        </p>
-      </div>
-      <!-- Lots ponctuels du client : la course en fait partie, ou relève du contrat du mois -->
-      <div v-if="lots.length">
-        <label class="label" for="lot">Lot</label>
-        <select id="lot" v-model="form.billing_plan_id" class="input">
-          <option v-if="contractPlan" :value="null">{{ contractPlan.formula_label }} (contrat du mois)</option>
-          <option v-for="l in lots" :key="l.id" :value="l.id">{{ l.lot_name }} · {{ l.lot_quantity }} colis</option>
-        </select>
-        <p v-if="errors.billing_plan_id" class="field-error">{{ errors.billing_plan_id[0] }}</p>
-      </div>
-      <div class="grid sm:grid-cols-3 gap-3">
         <div>
-          <p class="label">Type d'envoi <span class="font-normal text-slate-600">(un ou plusieurs)</span></p>
-          <div class="flex flex-wrap gap-2" role="group" aria-label="Type d'envoi">
+          <p class="label">Type d'envoi <span class="font-normal text-texte-secondaire">(un ou plusieurs)</span></p>
+          <div class="grid gap-2 sm:grid-cols-3" role="group" aria-label="Type d'envoi">
             <button
               v-for="t in SHIPMENT_TYPES" :key="t.value" type="button" :aria-pressed="shipmentTypes.includes(t.value)"
-              :class="['rounded-full px-3 py-1 text-sm ring-1', shipmentTypes.includes(t.value) ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white ring-slate-300']"
+              :class="['min-h-16 rounded-xl px-4 py-2.5 text-left transition', shipmentTypes.includes(t.value) ? 'border-2 border-texte bg-slate-50' : 'border border-slate-300 bg-white hover:bg-slate-50']"
               @click="toggleType(t.value)"
             >
-              {{ t.label }} <span class="opacity-70">{{ t.hint }}</span>
+              <span class="flex items-center justify-between gap-2 font-semibold">{{ t.label }}<Icone v-if="shipmentTypes.includes(t.value)" nom="valider" taille="petite" /></span>
+              <span class="block text-sm text-texte-secondaire">{{ t.hint }}</span>
             </button>
           </div>
           <!-- Plusieurs types remis ensemble : distribution, une course par type ; MAD, une seule course -->
-          <p v-if="shipmentTypes.length > 1" class="text-xs text-slate-600 mt-1">
+          <p v-if="shipmentTypes.length > 1" class="mt-2 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-info">
+            <Icone nom="info" taille="petite" class="shrink-0" />
             {{ form.activity === 'distribution' ? `${shipmentTypes.length} courses seront créées, une par type, reliées entre elles.` : 'Une seule course, avec tous ces envois.' }}
           </p>
-          <!-- Plusieurs plis ou chèques remis ensemble au même destinataire -->
-          <div v-for="t in quantityTypes" :key="t" class="mt-2">
-            <label class="label" :for="`quantity-${t}`">Nombre de {{ t === 'cheque' ? 'chèques' : 'plis' }}</label>
-            <input :id="`quantity-${t}`" v-model.number="quantities[t]" type="number" min="1" max="10000" class="input w-28">
-          </div>
-          <p v-if="errors.shipment_quantity || errors.shipment_contents" class="field-error">{{ (errors.shipment_quantity || errors.shipment_contents)[0] }}</p>
-          <!-- Pli : ce que c'est (liste de Réglages › Courses, ou texte libre) -->
-          <div v-if="billingPlan && shipmentTypes.includes('pli')" class="mt-2">
-            <label class="label" for="pli-kind">Ce pli est (facultatif)</label>
-            <input id="pli-kind" v-model="form.pli_kind" list="pli-kinds" maxlength="60" class="input" placeholder="Facture, courrier…">
-            <datalist id="pli-kinds"><option v-for="k in pliKinds" :key="k" :value="k" /></datalist>
-            <p v-if="errors.pli_kind" class="field-error">{{ errors.pli_kind[0] }}</p>
-          </div>
         </div>
-        <div>
-          <label class="label" for="weight">Poids (kg, facultatif)</label>
-          <input id="weight" v-model.number="form.weight_kg" type="number" min="0" step="0.1" class="input" placeholder="Au-delà de 5 kg : supplément">
-          <p v-if="errors.weight_kg" class="field-error">{{ errors.weight_kg[0] }}</p>
+        <!-- Plusieurs plis ou chèques remis ensemble au même destinataire -->
+        <div v-for="t in quantityTypes" :key="t" class="flex flex-wrap items-center justify-between gap-3">
+          <label class="text-sm font-semibold" :for="`quantity-${t}`">Nombre de {{ t === 'cheque' ? 'chèques' : 'plis' }}</label>
+          <span class="flex items-center gap-2">
+            <button type="button" class="btn-secondary w-10 px-0 text-lg" aria-label="Un de moins" :disabled="quantities[t] <= 1" @click="quantities[t] = Math.max(1, quantities[t] - 1)">−</button>
+            <input :id="`quantity-${t}`" v-model.number="quantities[t]" type="number" min="1" max="10000" inputmode="numeric" class="input w-20 text-center font-semibold tabular-nums">
+            <button type="button" class="btn-secondary w-10 px-0 text-lg" aria-label="Un de plus" @click="quantities[t] = (quantities[t] || 1) + 1">+</button>
+          </span>
         </div>
-        <div>
-          <label class="label" for="delay">Délai de livraison</label>
-          <select v-if="!billingPlan.has_forfait" id="delay" v-model="form.delivery_delay" class="input">
-            <option value="24h">24 h</option>
-            <option value="48h">48 h</option>
-            <option value="72h">72 h</option>
-          </select>
-          <p v-else class="text-sm py-2">{{ billingPlan.delivery_delay.replace('h', ' h') }} (délai du contrat)</p>
-          <p v-if="errors.delivery_delay" class="field-error">{{ errors.delivery_delay[0] }}</p>
+        <p v-if="errors.shipment_quantity || errors.shipment_contents" class="field-error">{{ (errors.shipment_quantity || errors.shipment_contents)[0] }}</p>
+        <!-- Pli : ce que c'est (liste de Réglages › Courses, ou texte libre) -->
+        <div v-if="shipmentTypes.includes('pli')">
+          <label class="label" for="pli-kind">Ce pli est <span class="font-normal text-texte-secondaire">(facultatif)</span></label>
+          <input id="pli-kind" v-model="form.pli_kind" list="pli-kinds" maxlength="60" class="input" placeholder="Facture, courrier…">
+          <datalist id="pli-kinds"><option v-for="k in pliKinds" :key="k" :value="k" /></datalist>
+          <p v-if="errors.pli_kind" class="field-error">{{ errors.pli_kind[0] }}</p>
         </div>
-      </div>
-      <!-- Colis : ce qu'il contient et sa valeur (en cas de perte ou de dommage) -->
-      <div v-if="shipmentTypes.includes('colis')" class="grid sm:grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3">
-        <div>
-          <label class="label" for="desc-colis">Contenu du colis</label>
-          <input id="desc-colis" v-model="form.description" class="input" maxlength="1000" placeholder="Ex. : dossiers, 2 classeurs">
-        </div>
-        <div>
-          <label class="label" for="declared">Valeur du colis (F CFA)</label>
-          <input id="declared" v-model.number="form.declared_value" type="number" min="0" step="1000" inputmode="numeric" class="input" placeholder="Facultatif">
-          <p class="text-xs text-slate-600 mt-1">Sert en cas de perte ou de dommage.</p>
-          <p v-if="errors.declared_value" class="field-error">{{ errors.declared_value[0] }}</p>
-        </div>
-      </div>
-      <!-- Options de l'envoi -->
-      <div>
-        <p class="label">Options</p>
-        <div class="grid sm:grid-cols-2 gap-2">
-          <label :class="['flex items-start gap-2 rounded-lg p-2.5 text-sm ring-1 cursor-pointer', form.is_express ? 'ring-2 ring-red-500 bg-red-50' : 'ring-slate-300']">
-            <input v-model="form.is_express" type="checkbox" class="mt-1">
-            <span><b class="flex items-center gap-1"><Icone nom="rapide" taille="petite" />Express</b><span class="text-xs text-slate-600">Livré en priorité, supplément selon le contrat</span></span>
-          </label>
-          <label :class="['flex items-start gap-2 rounded-lg p-2.5 text-sm ring-1 cursor-pointer', form.is_fragile ? 'ring-2 ring-red-500 bg-red-50' : 'ring-slate-300']">
-            <input v-model="form.is_fragile" type="checkbox" class="mt-1">
-            <span><b class="flex items-center gap-1"><Icone nom="fragile" taille="petite" />Fragile</b><span class="text-xs text-slate-600">À manipuler avec soin, signalé au livreur et sur l'étiquette</span></span>
-          </label>
-        </div>
-      </div>
-    </section>
-
-    <section class="card p-4 space-y-3">
-      <h3 class="font-semibold">{{ billed ? 'Instruction' : 'Paiement' }}</h3>
-      <div class="grid sm:grid-cols-2 gap-3">
-        <div v-if="!billed">
-          <label class="label" for="items">Montant des articles à encaisser (F) <span v-if="parsed.items_amount" class="check">à vérifier</span></label>
-          <input id="items" v-model.number="form.items_amount" type="number" min="0" step="50" :class="['input', mark('items_amount')]" @input="touched('items_amount')">
-        </div>
-        <div v-if="!billed">
-          <label class="label" for="payer">Frais de livraison payés par <span class="text-red-600">*</span> <span v-if="parsed.fee_payer" class="check">à vérifier</span></label>
-          <select id="payer" v-model="form.fee_payer" :class="['input', errors.fee_payer ? 'border-red-500 ring-1 ring-red-500' : mark('fee_payer')]" required @change="touched('fee_payer')">
-            <option :value="null" disabled>Choisissez…</option>
-            <option value="merchant">{{ isMerchant ? 'Moi (déduits du reversement)' : 'Le client (déduits du reversement)' }}</option>
-            <option value="recipient">Le destinataire (ajoutés à l'encaissement)</option>
-          </select>
-          <p v-if="errors.fee_payer" class="field-error">{{ errors.fee_payer[0] }}</p>
-        </div>
-        <div class="sm:col-span-2">
-          <label class="label" for="note">Instruction pour le livreur <span v-if="parsed.merchant_note" class="check">à vérifier</span></label>
-          <input id="note" v-model="form.merchant_note" :class="['input', mark('merchant_note')]" placeholder="Facultatif : ex. appeler avant de passer" @input="touched('merchant_note')">
-        </div>
-      </div>
-    </section>
-
-    <details class="card p-4" :open="moreOpen" @toggle="moreOpen = $event.target.open">
-      <summary class="font-semibold cursor-pointer">Plus d'options <span class="text-sm font-normal text-slate-600">(second numéro{{ billingPlan ? '' : ', express, fragile, contenu' }}, référence{{ products.length || hubs.length ? ', articles du stock' : '' }}, {{ pickupWord(form.activity) }})</span></summary>
-      <div class="space-y-4 mt-3">
-        <div class="grid sm:grid-cols-2 gap-3">
+        <div class="grid gap-3 sm:grid-cols-2">
           <div>
-            <label class="label" for="phone2">Second téléphone <span v-if="parsed.recipient_phone2" class="check">à vérifier</span></label>
-            <input id="phone2" v-model="form.recipient_phone2" :class="['input', mark('recipient_phone2')]" inputmode="tel" @input="touched('recipient_phone2')">
-            <p v-if="errors.recipient_phone2" class="field-error">{{ errors.recipient_phone2[0] }}</p>
+            <label class="label" for="weight">Poids <span class="font-normal text-texte-secondaire">(facultatif, kg)</span></label>
+            <input id="weight" v-model.number="form.weight_kg" type="number" min="0" step="0.1" class="input" placeholder="Au-delà de 5 kg : supplément">
+            <p v-if="errors.weight_kg" class="field-error">{{ errors.weight_kg[0] }}</p>
           </div>
           <div>
-            <label class="label" for="ref">Référence commande</label>
-            <input id="ref" v-model="form.merchant_reference" class="input">
+            <label class="label" for="delay">Délai de livraison</label>
+            <select v-if="!billingPlan.has_forfait" id="delay" v-model="form.delivery_delay" class="input">
+              <option value="24h">24 h</option>
+              <option value="48h">48 h</option>
+              <option value="72h">72 h</option>
+            </select>
+            <p v-else class="py-2">{{ billingPlan.delivery_delay.replace('h', ' h') }} (délai du contrat)</p>
+            <p v-if="errors.delivery_delay" class="field-error">{{ errors.delivery_delay[0] }}</p>
           </div>
-          <!-- Client sous contrat : contenu, express et fragile sont dans « Envoi » -->
-          <div v-if="!billingPlan" class="sm:col-span-2">
-            <label class="label" for="desc">Contenu du colis <span v-if="parsed.description" class="check">à vérifier</span></label>
-            <input id="desc" v-model="form.description" :class="['input', mark('description')]" placeholder="Ex. : 2 robes, 1 sac" @input="touched('description')">
-          </div>
-          <template v-if="!billingPlan">
-            <label class="flex items-center gap-2 text-sm"><input v-model="form.is_express" type="checkbox"> <span class="inline-flex items-center gap-1"><Icone nom="rapide" taille="petite" />Express</span></label>
-            <label class="flex items-center gap-2 text-sm"><input v-model="form.is_fragile" type="checkbox"> <span class="inline-flex items-center gap-1"><Icone nom="fragile" taille="petite" />Fragile</span></label>
-          </template>
         </div>
+        <!-- Colis : ce qu'il contient et sa valeur (en cas de perte ou de dommage) -->
+        <div v-if="shipmentTypes.includes('colis')" class="grid gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-2">
+          <div>
+            <label class="label" for="desc-colis">Contenu du colis</label>
+            <input id="desc-colis" v-model="form.description" class="input" maxlength="1000" placeholder="Ex. : dossiers, 2 classeurs">
+          </div>
+          <div>
+            <label class="label" for="declared">Valeur du colis (F CFA)</label>
+            <input id="declared" v-model.number="form.declared_value" type="number" min="0" step="1000" inputmode="numeric" class="input" placeholder="Facultatif">
+            <p class="mt-1 text-sm text-texte-secondaire">Sert en cas de perte ou de dommage.</p>
+            <p v-if="errors.declared_value" class="field-error">{{ errors.declared_value[0] }}</p>
+          </div>
+        </div>
+        <div>
+          <p class="label">Options</p>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <label :class="['flex cursor-pointer items-start gap-2 rounded-lg p-2.5 text-sm', form.is_express ? 'border-2 border-red-600 bg-red-50' : 'border border-bordure-champ']">
+              <input v-model="form.is_express" type="checkbox" class="mt-1">
+              <span><b class="flex items-center gap-1"><Icone nom="rapide" taille="petite" />Express</b><span class="text-texte-secondaire">Livré en priorité, supplément selon le contrat</span></span>
+            </label>
+            <label :class="['flex cursor-pointer items-start gap-2 rounded-lg p-2.5 text-sm', form.is_fragile ? 'border-2 border-red-600 bg-red-50' : 'border border-bordure-champ']">
+              <input v-model="form.is_fragile" type="checkbox" class="mt-1">
+              <span><b class="flex items-center gap-1"><Icone nom="fragile" taille="petite" />Fragile</b><span class="text-texte-secondaire">Signalé au livreur et sur l'étiquette</span></span>
+            </label>
+          </div>
+        </div>
+      </section>
 
-        <div v-if="products.length || hubs.length" class="space-y-3 border-t pt-3">
+      <!-- 3. E-commerce : l'argent (et les articles du stock) -->
+      <section v-else-if="!billed" class="card space-y-4 p-5">
+        <h3 class="flex items-center gap-2.5 text-lg font-semibold"><span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100"><Icone nom="argent" /></span>L'argent</h3>
+        <div v-if="products.length || hubs.length" class="space-y-3 rounded-xl border border-bordure bg-slate-50 p-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h4 class="font-semibold">Articles du stock</h4>
-            <select v-model="form.pickup_hub_id" class="input w-auto" aria-label="Provenance des articles">
+            <p class="text-sm font-semibold">Articles <span class="font-normal text-texte-secondaire">(facultatif)</span></p>
+            <select v-model="form.pickup_hub_id" class="input w-auto" aria-label="D'où part le colis">
               <option :value="null">Chez le client (ramassage)</option>
               <option v-for="h in hubs" :key="h.id" :value="h.id">{{ h.name }} (préparée à l'entrepôt)</option>
             </select>
           </div>
-          <p v-if="form.pickup_hub_id" class="text-sm rounded bg-sky-50 text-sky-900 p-2">
+          <p v-if="form.pickup_hub_id" class="rounded-lg border border-blue-200 bg-blue-50 p-2 text-sm text-info">
             La commande sera préparée à l'entrepôt puis livrée : pas de ramassage chez le client.
           </p>
-          <div v-for="(item, i) in items" :key="i" class="grid grid-cols-[1fr_6rem_7rem_auto] gap-2 items-center">
+          <div v-for="(item, i) in items" :key="i" class="grid grid-cols-[1fr_5rem_7rem_auto] items-center gap-2">
             <select v-if="item.product_id !== undefined" v-model="item.product_id" class="input" :aria-label="`Produit ${i + 1}`" @change="pickProduct(item)">
               <option :value="null" disabled>Choisir un produit…</option>
               <option v-for="p in products" :key="p.id" :value="p.id" :disabled="availableAt(p) <= 0">
@@ -289,53 +238,144 @@
             <button type="button" class="btn-secondary" :disabled="!products.length" @click="items.push({ product_id: null, quantity: 1, unit_price: 0 })">+ Produit du stock</button>
             <button v-if="!form.pickup_hub_id" type="button" class="btn-secondary" @click="items.push({ label: '', quantity: 1, unit_price: 0 })">+ Article libre</button>
           </div>
-          <p v-if="items.length" class="text-sm text-slate-600">Total des articles : <strong>{{ money(itemsTotal) }}</strong> (reporté dans le montant à encaisser, modifiable)</p>
+          <p v-if="items.length" class="text-sm text-texte-secondaire">Total des articles : <strong>{{ money(itemsTotal) }}</strong> (reporté dans le montant à encaisser, modifiable)</p>
         </div>
+        <div>
+          <label class="label" for="items">Montant à encaisser chez le destinataire <span v-if="parsed.items_amount" class="check">à vérifier</span></label>
+          <div class="relative max-w-xs">
+            <input id="items" v-model.number="form.items_amount" type="number" min="0" step="50" inputmode="numeric" :class="['input min-h-12 pr-10 text-2xl font-bold tabular-nums', mark('items_amount')]" @input="touched('items_amount')">
+            <span class="absolute right-3 top-1/2 -translate-y-1/2 font-semibold text-texte-secondaire">F</span>
+          </div>
+          <p class="mt-1 text-sm text-texte-secondaire">Prix des articles, sans la livraison. 0 si le destinataire a déjà payé.</p>
+        </div>
+        <div id="fee-payer">
+          <p class="label">Qui paie la livraison ? <span class="text-red-600">*</span> <span v-if="parsed.fee_payer" class="check">à vérifier</span></p>
+          <ChoiceCards v-model="form.fee_payer" :options="payerCards" :columns="2" label="Payeur des frais" :invalid="!!errors.fee_payer" @update:model-value="touched('fee_payer')" />
+          <p v-if="errors.fee_payer" class="field-error" role="alert">{{ errors.fee_payer[0] }}</p>
+        </div>
+      </section>
 
-        <div v-if="!form.pickup_hub_id" class="grid sm:grid-cols-2 gap-3 border-t pt-3">
-          <p class="sm:col-span-2 text-sm text-slate-600">Lieu de ramassage, s'il diffère de l'adresse habituelle du client :</p>
-          <div class="sm:col-span-2">
-            <CommuneQuartier id="pzone" v-model="form.pickup_zone_id" :zones="zones" :commune-label="`Commune ou ville de ${pickupWord(form.activity)}`" @added="(z) => zones.push(z)" />
+      <!-- 4. Quand livrer -->
+      <section id="when-field" class="card space-y-4 p-5">
+        <h3 class="flex items-center gap-2.5 text-lg font-semibold"><span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100"><Icone nom="date" /></span><span>Quand livrer <span class="text-red-600">*</span></span></h3>
+        <ChoiceCards v-model="when" :options="deliveryOptions" :columns="3" label="Jour de livraison" :invalid="!!errors.when" />
+        <p v-if="closed" class="text-sm text-texte-secondaire"><Icone nom="jour-ferme" taille="petite" class="inline align-text-bottom" /> {{ closedReason }} : le ramassage peut quand même se faire aujourd'hui.</p>
+        <div class="flex flex-wrap items-end gap-3">
+          <div v-if="when === 'other'">
+            <label class="label" for="date">Date</label>
+            <input id="date" v-model="form.delivery_scheduled_date" type="date" :min="minDate" class="input w-auto">
           </div>
           <div>
-            <label class="label" for="paddress">Adresse de {{ pickupWord(form.activity) }}</label>
-            <input id="paddress" v-model="form.pickup_address" class="input">
+            <label class="label" for="slot">Créneau</label>
+            <select id="slot" v-model="form.delivery_time_slot" class="input w-auto">
+              <option :value="null">Créneau indifférent</option>
+              <option value="08-12">Matin (8 h-12 h)</option>
+              <option value="12-16">Après-midi (12 h-16 h)</option>
+              <option value="16-20">Soir (16 h-20 h)</option>
+            </select>
           </div>
         </div>
-      </div>
-    </details>
+        <p v-if="dateSummary" class="font-semibold">{{ dateSummary }}</p>
+        <p v-if="errors.when" class="field-error" role="alert">{{ errors.when[0] }}</p>
+        <p v-if="errors.delivery_scheduled_date" class="field-error">{{ errors.delivery_scheduled_date[0] }}</p>
+      </section>
 
-    <div class="card p-4 flex flex-wrap items-center justify-between gap-3 sticky bottom-0">
-      <div class="text-sm">
-        <p v-if="quoteError" class="text-red-600">{{ quoteError }}</p>
+      <!-- Le reste, seulement si besoin -->
+      <section class="card px-5 py-1">
+        <button type="button" class="flex w-full items-center justify-between gap-3 py-3 text-left font-semibold" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen">
+          <span>{{ moreOpen ? '−' : '+' }} {{ billingPlan ? 'Message au livreur' : 'Contenu, express, message au livreur' }}, autre numéro, référence, {{ pickupWord(form.activity) }}…</span>
+          <span v-if="!moreOpen && extrasSummary" class="truncate pl-2 text-sm font-normal text-texte-secondaire">{{ extrasSummary }}</span>
+        </button>
+        <div v-show="moreOpen" class="grid gap-3 pb-5 pt-1 sm:grid-cols-2">
+          <!-- Client sous contrat : contenu, express et fragile sont dans « L'envoi » -->
+          <template v-if="!billingPlan">
+            <div class="sm:col-span-2">
+              <label class="label" for="desc">Que contient le colis ? <span v-if="parsed.description" class="check">à vérifier</span></label>
+              <input id="desc" v-model="form.description" :class="['input', mark('description')]" placeholder="Ex. : 2 robes, 1 sac" @input="touched('description')">
+            </div>
+            <label :class="['flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-sm', form.is_express ? 'border-2 border-red-600 bg-red-50' : 'border border-bordure-champ']">
+              <input v-model="form.is_express" type="checkbox"> <Icone nom="rapide" taille="petite" />Express
+            </label>
+            <label :class="['flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-sm', form.is_fragile ? 'border-2 border-red-600 bg-red-50' : 'border border-bordure-champ']">
+              <input v-model="form.is_fragile" type="checkbox"> <Icone nom="fragile" taille="petite" />Fragile
+            </label>
+          </template>
+          <div class="sm:col-span-2">
+            <label class="label" for="note">Message pour le livreur <span v-if="parsed.merchant_note" class="check">à vérifier</span></label>
+            <textarea id="note" v-model="form.merchant_note" rows="2" :class="['input', mark('merchant_note')]" placeholder="Ex. : appeler avant d'arriver" @input="touched('merchant_note')" />
+          </div>
+          <div>
+            <label class="label" for="phone2">Autre numéro du destinataire <span v-if="parsed.recipient_phone2" class="check">à vérifier</span></label>
+            <input id="phone2" v-model="form.recipient_phone2" :class="['input', mark('recipient_phone2')]" inputmode="tel" placeholder="Si le premier ne répond pas" @input="touched('recipient_phone2')">
+            <p v-if="errors.recipient_phone2" class="field-error">{{ errors.recipient_phone2[0] }}</p>
+          </div>
+          <div>
+            <label class="label" for="ref">Référence du client</label>
+            <input id="ref" v-model="form.merchant_reference" class="input" placeholder="N° de commande, de dossier…">
+          </div>
+          <!-- Lieu de ramassage, s'il diffère de l'adresse habituelle du client -->
+          <template v-if="!form.pickup_hub_id">
+            <p class="text-sm text-texte-secondaire sm:col-span-2">Lieu de {{ pickupWord(form.activity) }}, s'il diffère de l'adresse habituelle du client :</p>
+            <div class="sm:col-span-2">
+              <CommuneQuartier id="pzone" v-model="form.pickup_zone_id" :zones="zones" :commune-label="`Commune ou ville de ${pickupWord(form.activity)}`" @added="(z) => zones.push(z)" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="label" for="paddress">Adresse de {{ pickupWord(form.activity) }}</label>
+              <input id="paddress" v-model="form.pickup_address" class="input">
+            </div>
+          </template>
+        </div>
+      </section>
+    </div>
+
+    <!-- Récapitulatif, prix et enregistrement (la barre du bas de l'application client) -->
+    <aside class="card sticky bottom-0 z-10 space-y-3 p-3 shadow-flottante lg:top-4 lg:bottom-auto lg:w-80 lg:shrink-0 lg:space-y-4 lg:p-5">
+      <h3 class="hidden text-lg font-semibold lg:block">Récapitulatif</h3>
+      <dl class="hidden grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm lg:grid">
+        <dt class="text-texte-secondaire">Client</dt><dd class="font-semibold">{{ client?.business_name || '—' }}</dd>
+        <template v-if="activityChoices.length > 1"><dt class="text-texte-secondaire">Activité</dt><dd>{{ activityLabel || '—' }}</dd></template>
+        <dt class="text-texte-secondaire">Pour</dt><dd class="truncate">{{ recipientSummary || '—' }}</dd>
+        <dt class="text-texte-secondaire">À</dt><dd>{{ zoneLabel(form.delivery_zone_id) || '—' }}</dd>
+        <dt class="text-texte-secondaire">Quand</dt><dd>{{ form.delivery_scheduled_date ? longDay(form.delivery_scheduled_date) : '—' }}</dd>
+      </dl>
+      <div class="space-y-1 text-sm lg:border-t lg:border-bordure lg:pt-3">
+        <p v-if="quoteError" class="text-critique">{{ quoteError }}</p>
         <template v-else-if="quoteLines.length">
-          <p>Facture du mois : <strong>{{ quoteLines.length }} courses</strong></p>
-          <ul class="text-slate-700">
-            <li v-for="l in quoteLines" :key="l.type">{{ l.billing?.label }}<template v-if="l.billing?.units > 1"> × {{ l.billing.units }}</template><template v-if="l.billing?.amount"> · {{ money(l.billing.amount) }}</template></li>
-          </ul>
-          <p class="text-slate-600">Rien à encaisser auprès du destinataire</p>
+          <div v-for="l in quoteLines" :key="l.type" class="flex justify-between gap-3">
+            <span class="text-texte-secondaire">{{ l.billing?.label }}<template v-if="l.billing?.units > 1"> × {{ l.billing.units }}</template></span>
+            <strong class="whitespace-nowrap tabular-nums">{{ l.billing?.basis === 'forfait' && !l.billing?.amount ? 'forfait' : money(l.billing?.amount) }}</strong>
+          </div>
+          <p class="text-texte-secondaire">{{ quoteLines.length }} courses · rien à encaisser · facture du mois</p>
         </template>
         <template v-else-if="quote?.billing">
-          <p>Facture du mois : <strong>{{ quote.billing.label }}<template v-if="quote.billing.units > 1"> × {{ quote.billing.units }}</template></strong><template v-if="quote.billing.amount"> · {{ money(quote.billing.amount) }}</template></p>
-          <p class="text-slate-600">Rien à encaisser auprès du destinataire</p>
+          <div class="flex justify-between gap-3">
+            <span class="text-texte-secondaire">{{ quote.billing.label }}<template v-if="quote.billing.units > 1"> × {{ quote.billing.units }}</template></span>
+            <strong class="whitespace-nowrap tabular-nums">{{ quote.billing.basis === 'forfait' && !quote.billing.amount ? 'forfait' : money(quote.billing.amount) }}</strong>
+          </div>
+          <p class="text-texte-secondaire">Rien à encaisser · facture du mois</p>
         </template>
         <template v-else-if="quote">
-          <p>Frais de livraison : <strong>{{ money(quote.total) }}</strong></p>
-          <p class="text-slate-600">À encaisser auprès du destinataire : <strong>{{ money(codAmount) }}</strong></p>
+          <div class="flex justify-between gap-3">
+            <span class="text-texte-secondaire">Livraison ({{ form.fee_payer === 'merchant' ? 'payée par le client' : form.fee_payer === 'recipient' ? 'payée par le destinataire' : 'qui paie ?' }})</span>
+            <strong class="tabular-nums">{{ money(quote.total) }}</strong>
+          </div>
+          <div class="flex justify-between gap-3"><span class="text-texte-secondaire">Le livreur encaisse</span><strong class="tabular-nums">{{ money(codAmount) }}</strong></div>
         </template>
-        <p v-else class="text-slate-600">Choisissez la zone pour voir le tarif.</p>
+        <p v-else class="text-texte-secondaire">{{ form.delivery_zone_id ? 'Calcul du prix…' : 'Choisissez la commune pour voir le prix.' }}</p>
       </div>
-      <div class="flex flex-wrap gap-2">
-        <button type="button" class="btn-secondary" :disabled="saving" title="Gardu client pour enchaîner les saisies" @click="submit(true)">Enregistrer et nouvelle</button>
-        <button type="submit" class="btn-primary" :disabled="saving" title="Ctrl + Entrée">{{ saving ? 'Enregistrement…' : submitLabel }}</button>
+      <div class="flex gap-2 lg:flex-col">
+        <button type="submit" class="btn-primary min-h-12 flex-1 text-base" :disabled="saving" title="Ctrl + Entrée">{{ saving ? 'Enregistrement…' : saveLabel }}</button>
+        <button type="button" class="btn-secondary min-h-12 lg:min-h-10" :disabled="saving" title="Garde le client pour enchaîner les saisies" aria-label="Enregistrer et nouvelle" @click="submit(true)"><span class="lg:hidden">Et nouvelle</span><span class="hidden lg:inline">Enregistrer et nouvelle</span></button>
       </div>
-    </div>
+      <p class="hidden text-center text-sm text-texte-secondaire lg:block">Ctrl + Entrée pour enregistrer</p>
+    </aside>
   </form>
 </template>
 
 <script setup>
 import Icone from './ui/Icone.vue'
 import SearchSelect from './SearchSelect.vue'
+import ChoiceCards from './ChoiceCards.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import http, { apiErrorMessage } from '../bootstrap/axios'
 import { useAuthStore } from '../stores/auth'
@@ -347,7 +387,7 @@ import DepartmentFields from './departments/DepartmentFields.vue'
 import { useDepartments } from '../composables/useDepartments'
 import DestinationSearch from './destinations/DestinationSearch.vue'
 import { applyDestination, clearDestination, usesDirectory } from '../utils/destinations'
-import { useDeliveryDate } from '../composables/useDeliveryDate'
+import { longDay, useDeliveryDate } from '../composables/useDeliveryDate'
 
 const props = defineProps({
   submitLabel: { type: String, default: 'Enregistrer la course' },
@@ -398,10 +438,11 @@ const form = reactive({
   weight_kg: null,
   delivery_delay: null,
 })
+// Dans l'ordre des courses créées (chèque, pli, colis)
 const SHIPMENT_TYPES = [
+  { value: 'cheque', label: 'Chèque', hint: 'à l\'unité' },
   { value: 'pli', label: 'Pli', hint: '0-500 g' },
   { value: 'colis', label: 'Colis', hint: '0-5 kg' },
-  { value: 'cheque', label: 'Chèque', hint: 'à l\'unité' },
 ]
 const items = ref([])
 const hubs = ref([])
@@ -452,7 +493,7 @@ function applyParsed(data) {
   set('merchant_note', data.merchant_note)
   zoneChoices.value = data.zones || []
   if (zoneChoices.value.length) set('delivery_zone_id', zoneChoices.value[0].id)
-  if (data.recipient_phone2 || data.description) moreOpen.value = true
+  if (data.recipient_phone2 || data.description || data.merchant_note) moreOpen.value = true
   checkDuplicates()
 }
 
@@ -484,6 +525,30 @@ const activityChoices = computed(() => {
   const own = client.value?.activities || []
   return myActivities(auth.user).filter((a) => own.includes(a.value))
 })
+// Activités en grandes cartes, comme dans l'application client
+const activityCards = computed(() => activityChoices.value.map((a) => ({
+  ...a,
+  icon: { ecommerce: 'marchand', distribution: 'mail', mad: 'livreur' }[a.value],
+  description: { ecommerce: 'montant encaissé', distribution: 'plis, colis, chèques', mad: 'livreurs attitrés' }[a.value],
+})))
+const activityLabel = computed(() => activityChoices.value.find((a) => a.value === form.activity)?.label || '')
+// Qui paie la livraison : deux cartes
+const payerCards = computed(() => [
+  { value: 'recipient', label: 'Le destinataire', icon: 'client', description: 'ajoutée à l\'encaissement' },
+  { value: 'merchant', label: isMerchant.value ? 'Moi' : 'Le client', icon: 'marchand', description: 'déduite du reversement' },
+])
+// Récapitulatif : commune ou quartier, destinataire, options remplies
+const zoneLabel = (id) => {
+  const zone = zones.value.find((z) => z.id === id)
+  return zone ? zone.full_name || zone.name : ''
+}
+const recipientSummary = computed(() => [form.recipient_name, form.recipient_phone].filter(Boolean).join(' · '))
+const extrasSummary = computed(() => [
+  form.merchant_note && 'message au livreur',
+  form.recipient_phone2 && 'autre numéro',
+  form.merchant_reference && `réf. ${form.merchant_reference}`,
+  !billingPlan.value && form.description && form.description,
+].filter(Boolean).join(' · '))
 watch(activityChoices, (choices) => {
   if (!choices.some((a) => a.value === form.activity)) {
     form.activity = (choices.find((a) => a.value === 'ecommerce') || choices[0])?.value ?? null
@@ -590,6 +655,9 @@ watch(
   },
 )
 
+// Distribution, plusieurs types : « Enregistrer les 3 courses »
+const saveLabel = computed(() => (splitShipments.value ? `Enregistrer les ${shipmentTypes.value.length} courses` : props.submitLabel))
+
 // Distribution, plusieurs types : un tarif par course (une par type)
 const quoteLines = ref([])
 const splitShipments = computed(() => form.activity === 'distribution' && !!billingPlan.value && shipmentTypes.value.length > 1)
@@ -687,7 +755,7 @@ async function submit(again = false) {
     errors.value = { fee_payer: ['Indiquez qui paie la livraison : le client ou le destinataire.'] }
     error.value = errors.value.fee_payer[0]
     saving.value = false
-    document.getElementById('payer')?.focus()
+    document.getElementById('fee-payer')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     return
   }
   try {

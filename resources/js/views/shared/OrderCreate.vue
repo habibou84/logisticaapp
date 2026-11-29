@@ -1,5 +1,5 @@
 <template>
-  <div class="max-w-3xl mx-auto">
+  <div class="max-w-6xl mx-auto">
     <h1 class="text-xl font-bold mb-4">Nouvelle course</h1>
     <OrderForm @saved="saved" @saved-again="savedAgain" />
   </div>
