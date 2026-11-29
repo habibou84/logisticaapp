@@ -143,7 +143,7 @@ class Departments
     {
         $departments = $activity === Activity::Ecommerce ? collect() : $this->of($merchant);
         if ($departments->isEmpty()) {
-            unset($data['department_id'], $data['to_department_id']);
+            unset($data['department_id'], $data['to_department_id'], $data['to_headquarters']);
 
             return $data;
         }
@@ -184,8 +184,15 @@ class Departments
             $data['pickup_phone'] ??= $department->phone;
         }
 
-        // Courrier interne : vers un autre département du client
+        // Courrier interne : vers un autre département du client, ou vers le siège
         $to = $data['to_department_id'] ?? null;
+        $toHeadquarters = ($to === null || $to === '') && filter_var($data['to_headquarters'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if ($toHeadquarters && ! $settings['internal_mail']) {
+            throw new BusinessRuleException('Le courrier interne n\'est pas ouvert pour ce client.', 'to_department_id');
+        }
+        if ($toHeadquarters && $department === null) {
+            throw new BusinessRuleException('Choisissez le département qui envoie au siège.', 'department_id');
+        }
         if ($to !== null && $to !== '') {
             if (! $settings['internal_mail']) {
                 throw new BusinessRuleException('Le courrier interne n\'est pas ouvert pour ce client.', 'to_department_id');
@@ -211,8 +218,28 @@ class Departments
         } else {
             $data['to_department_id'] = null;
         }
+        $data['to_headquarters'] = $toHeadquarters;
+        if ($toHeadquarters) {
+            $this->toHeadquarters($merchant, $data);
+        }
 
         return $data;
+    }
+
+    /**
+     * Courrier interne vers le siège du client : son adresse et son contact deviennent ceux de la livraison.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function toHeadquarters(Merchant $merchant, array &$data): void
+    {
+        $data['recipient_name'] = filled($data['recipient_name'] ?? null) ? $data['recipient_name'] : ($merchant->contact_name ? "{$merchant->contact_name} ({$merchant->business_name})" : $merchant->business_name);
+        $data['recipient_phone'] = filled($data['recipient_phone'] ?? null) ? $data['recipient_phone'] : $merchant->phone;
+        $data['delivery_zone_id'] ??= $merchant->pickup_zone_id;
+        $data['delivery_address'] = filled($data['delivery_address'] ?? null) ? $data['delivery_address'] : $merchant->pickup_address;
+        $data['delivery_landmark'] = filled($data['delivery_landmark'] ?? null) ? $data['delivery_landmark'] : $merchant->pickup_landmark;
+        $data['delivery_lat'] ??= $merchant->pickup_lat;
+        $data['delivery_lng'] ??= $merchant->pickup_lng;
     }
 
     /**

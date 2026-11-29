@@ -62,11 +62,12 @@
           <label class="m-label" for="requested-by">Demandé par <span v-if="departments.settings.value.requested_by === 'required'" class="text-red-600">*</span><span v-else class="font-normal text-slate-600">(facultatif)</span></label>
           <input id="requested-by" v-model="form.requested_by" class="m-input" maxlength="120" autocomplete="jibiat-off" placeholder="Nom de la personne">
         </div>
-        <div v-if="departments.settings.value.internal_mail && departments.all.value.length > 1">
+        <div v-if="departments.settings.value.internal_mail">
           <p class="m-label">Pour qui ?</p>
-          <ChoiceChips v-model="internal" :options="[{ value: false, label: 'Une personne extérieure', icon: 'client' }, { value: true, label: 'Un autre département', icon: 'entreprise', description: 'courrier interne' }]" :columns="2" label="Destinataire" />
+          <ChoiceChips v-model="internal" :options="[{ value: false, label: 'Une personne extérieure', icon: 'client' }, { value: true, label: departments.all.value.length > 1 ? 'Le siège ou un département' : 'Le siège', icon: 'entreprise', description: 'courrier interne' }]" :columns="2" label="Destinataire" />
           <div v-if="internal" class="mt-3">
-            <ChoiceChips v-model="form.to_department_id" :options="targetChoices" :columns="1" label="Département destinataire" />
+            <ChoiceChips v-model="target" :options="targetChoices" :columns="1" label="Livrer à" />
+            <p v-if="form.to_headquarters && !form.department_id" class="mt-2 text-sm text-amber-800">Choisissez le département qui envoie.</p>
           </div>
         </div>
       </section>
@@ -392,6 +393,7 @@ const blank = () => ({
   // Départements : qui envoie, vers lequel (courrier interne), qui a demandé
   department_id: null,
   to_department_id: null,
+  to_headquarters: null,
   requested_by: '',
   // Destination de l'annuaire
   destination_id: null,
@@ -429,17 +431,25 @@ const hasDepartments = computed(() => billed.value && departments.all.value.leng
 const internal = ref(false)
 const quotaHint = (d) => (d.usage?.quota ? `${d.usage.used}/${d.usage.quota} ce mois` : (d.location || ''))
 const senderChoices = computed(() => [
-  ...(departments.settings.value.required ? [] : [{ value: null, label: 'Aucun', icon: '—' }]),
+  ...(departments.settings.value.required ? [] : [{ value: null, label: 'Le siège', icon: 'entreprise', description: 'aucun département' }]),
   ...departments.senders.value.map((d) => ({ value: d.id, label: d.label, icon: 'entreprise', description: quotaHint(d) })),
 ])
-const targetChoices = computed(() => departments.all.value.filter((d) => d.id !== form.department_id)
-  .map((d) => ({ value: d.id, label: d.label, icon: 'entreprise', description: d.location || d.manager_name || '' })))
+const targetChoices = computed(() => [
+  { value: 'hq', label: 'Le siège', icon: 'entreprise', description: 'adresse et contact du compte' },
+  ...departments.all.value.filter((d) => d.id !== form.department_id)
+    .map((d) => ({ value: d.id, label: d.label, icon: 'entreprise', description: d.location || d.manager_name || '' })),
+])
+// Livrer à : le siège du client ou un autre département
+const target = computed({
+  get: () => (form.to_headquarters ? 'hq' : form.to_department_id),
+  set: (v) => Object.assign(form, { to_headquarters: v === 'hq' ? true : null, to_department_id: v === 'hq' ? null : v }),
+})
 const sender = computed(() => departments.all.value.find((d) => d.id === form.department_id))
-// Un seul département possible : choisi d'office
+// Un seul département possible et obligatoire (ou l'employé n'en a qu'un) : choisi d'office ; sinon on peut envoyer depuis le siège
 watch(() => departments.senders.value, (list) => {
-  if (list.length === 1 && !form.department_id) form.department_id = list[0].id
+  if (list.length === 1 && !form.department_id && (departments.settings.value.required || departments.scope.value)) form.department_id = list[0].id
 }, { immediate: true })
-watch(internal, (v) => { if (!v) form.to_department_id = null })
+watch(internal, (v) => { if (!v) Object.assign(form, { to_department_id: null, to_headquarters: null }) })
 // Types d'envoi remis ensemble (chèque, pli, colis) : le premier donne le type de la course ;
 // distribution, une course par type ; MAD, une seule course
 const SHIPMENT_ORDER = ['cheque', 'pli', 'colis']
@@ -694,7 +704,8 @@ function validate() {
     [billed.value && !plan.value, 'step-shipment', `Aucune formule ${activityLabel(form.activity)} en cours : contactez l'agence pour l'ouvrir.`],
     [hasDepartments.value && departments.settings.value.required && !form.department_id, 'step-department', 'Choisissez le département qui envoie la course.'],
     [hasDepartments.value && departments.settings.value.requested_by === 'required' && !form.requested_by?.trim(), 'step-department', 'Indiquez qui demande la course.'],
-    [internal.value && !form.to_department_id, 'step-department', 'Choisissez le département destinataire.'],
+    [internal.value && !form.to_department_id && !form.to_headquarters, 'step-department', 'Choisissez à qui livrer : le siège ou un département.'],
+    [!!form.to_headquarters && !form.department_id, 'step-department', 'Choisissez le département qui envoie au siège.'],
     [missing.phone, 'phone', 'Indiquez le numéro de téléphone du destinataire.'],
     [missing.zone, 'zone-field', 'Choisissez la commune ou le quartier de livraison.'],
     [source.value && !pickedItems.value.length, 'amount', 'Choisissez les articles à prendre à l\'entrepôt.'],

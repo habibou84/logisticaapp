@@ -254,11 +254,13 @@ class OrderService
             ]);
             $order->cod_amount = Order::computeCodAmount($itemsAmount, $order->totalFees(), $feePayer);
             $this->departments->assertQuota($actor, $order);
-            // Courrier interne : le département n'entre pas dans le carnet des destinataires
-            $order->recipient_id = empty($data['to_department_id']) ? $this->rememberRecipient($merchant, $data)->id : null;
+            // Courrier interne (département ou siège) : il n'entre pas dans le carnet des destinataires
+            $order->recipient_id = empty($data['to_department_id']) && empty($data['to_headquarters']) ? $this->rememberRecipient($merchant, $data)->id : null;
             $order->save();
             // L'annuaire apprend de la course (destination reliée, corrigée ou ajoutée)
-            $this->destinations->learn($order, $actor);
+            if (empty($data['to_headquarters'])) {
+                $this->destinations->learn($order, $actor);
+            }
 
             $location = $items !== [] ? $this->stock->location($merchant, $hub) : null;
             foreach ($items as $item) {
