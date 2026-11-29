@@ -42,12 +42,32 @@ Côté serveur : origines des applications autorisées par CORS (`https://localh
 Installation sur un téléphone Android : copier l'APK sur le téléphone, l'ouvrir, autoriser l'installation
 depuis cette source si Android le demande. Ces APK de test ne passent pas par le Play Store.
 
+## Application de préproduction (Jibiat Livreur (préprod))
+
+Une troisième application, **Jibiat Livreur (préprod)** (`com.jibiat.livreur.preprod`), reliée à
+`https://preprod.logisticadelivery.com` : elle s'installe à côté de la vraie, pour essayer sur téléphone un
+changement fusionné dans `main` avant la mise en production. APK : `jibiat-livreur-preprod-apk`, dans la même
+exécution que les autres.
+
+- **Premier lancement : code d'accès de la préproduction** (`PREPROD_ACCESS_CODE` du `.env` de
+  `/opt/logistica-preprod`), demandé une seule fois et gardé sur le téléphone. Il n'est pas écrit dans l'APK.
+- L'application l'envoie dans chaque appel (en-tête `X-Preprod-Access`, car un cookie est impossible dans
+  l'application) ; `PreprodGate` l'accepte comme le cookie, avec les mêmes limites d'essais.
+- Si le code change sur le serveur, l'application le redemande.
+- Comptes : ceux de la préproduction (données fictives `app:preprod-data` comprises).
+
+Le code de la préproduction est toujours celui de `main` : après une fusion, recompiler l'APK préprod (fait tout
+seul quand les écrans changent) et le réinstaller.
+
 ## Compiler soi-même
 
 ```bash
 npm ci
 npm run mobile:livreur        # écrans + synchronisation des projets Android et iOS
 cd mobile/livreur/android && ./gradlew assembleDebug   # APK (Android Studio ou SDK Android requis)
+
+npm run mobile:livreur:preprod                        # version de préproduction
+cd mobile/livreur/android && ./gradlew assembleDebug -Ppreprod
 ```
 
 `VITE_APP_URL` (par défaut `https://app.logisticadelivery.com`) désigne le site auquel les applications parlent.
