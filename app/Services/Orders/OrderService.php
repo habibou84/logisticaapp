@@ -10,8 +10,10 @@ use App\Enums\ReturnCause;
 use App\Exceptions\BusinessRuleException;
 use App\Models\Company;
 use App\Models\Hub;
+use App\Models\IncidentReason;
 use App\Models\Merchant;
 use App\Models\Order;
+use App\Models\OrderProposal;
 use App\Models\Product;
 use App\Models\Recipient;
 use App\Models\User;
@@ -351,15 +353,63 @@ class OrderService
         });
     }
 
-    public function addNote(User $actor, Order $order, string $note, bool $visibleToMerchant = true, ?float $lat = null, ?float $lng = null): void
+    public function addNote(User $actor, Order $order, ?string $note, bool $visibleToMerchant = true, ?float $lat = null, ?float $lng = null, ?IncidentReason $reason = null): void
     {
         $this->journal->record($order, $actor, OrderEventType::Note, [
             'note' => $note,
+            'incident_reason_id' => $reason?->id,
             'lat' => $lat,
             'lng' => $lng,
             // Une note du client est toujours visible par lui
             'visible_to_merchant' => $actor->merchant_id !== null || $visibleToMerchant,
         ]);
+    }
+
+    /**
+     * Consigne du destinataire signalée par le livreur (événement « information ») : notée dans l'historique ; l'heure de
+     * livraison demandée et le repère sont aussi enregistrés sur la course (affichés au livreur, à l'équipe, au client).
+     */
+    /** Consignes du destinataire gardées sur l'adresse de l'annuaire (distribution, MAD) */
+    public const STANDING_INSTRUCTIONS = ['d_receiving_hours', 'd_reception_desk', 'd_other_department'];
+
+    public function addInformation(User $actor, Order $order, IncidentReason $reason, ?string $note, ?string $time, ?float $lat = null, ?float $lng = null): void
+    {
+        $note = filled($note) ? trim($note) : null;
+        $hour = $time ? OrderProposal::hour($time) : null;
+        $text = match (true) {
+            $reason->asks === 'delivery_time' && $hour !== null => "À {$hour}".($note ? " · {$note}" : ''),
+            $reason->asks === 'time' && $hour !== null => "Vers {$hour}".($note ? " · {$note}" : ''),
+            default => $note,
+        };
+
+        DB::transaction(function () use ($actor, $order, $reason, $note, $time, $text, $lat, $lng) {
+            if ($reason->asks === 'delivery_time' && $time !== null) {
+                $order->forceFill(['delivery_time' => $time])->save();
+            }
+            // Distribution, MAD : consigne permanente de l'adresse (heures de réception, accueil, autre service),
+            // gardée sur la fiche de l'annuaire et rappelée aux prochaines livraisons ; même consigne : remplacée
+            if (in_array($reason->code, self::STANDING_INSTRUCTIONS, true) && $note !== null && $order->destination) {
+                $line = "{$reason->label} : {$note}";
+                $kept = collect(preg_split('/\R/', (string) $order->destination->instructions))
+                    ->filter(fn ($l) => trim($l) !== '' && ! str_starts_with($l, $reason->label.' :'))
+                    ->push($line)->implode("\n");
+                $order->destination->forceFill(['instructions' => mb_substr($kept, 0, 2000)])->save();
+            }
+            // Repère : gardé sur la course et dans le carnet du destinataire (prochaines livraisons)
+            if ($reason->code === 'i_landmark' && $note !== null) {
+                $landmark = mb_substr(trim(($order->delivery_landmark ? $order->delivery_landmark.' · ' : '').$note), 0, 255);
+                $order->forceFill(['delivery_landmark' => $landmark])->save();
+                $order->recipient?->forceFill(['landmark' => $landmark])->save();
+            }
+            $this->journal->record($order, $actor, OrderEventType::Note, [
+                'note' => $text,
+                'incident_reason_id' => $reason->id,
+                'lat' => $lat,
+                'lng' => $lng,
+                'visible_to_merchant' => (bool) $reason->visible_to_client,
+                'meta' => array_filter(['time' => $time]),
+            ]);
+        });
     }
 
     /** Le destinataire peut envoyer sa position depuis le lien de suivi tant que le colis n'est pas livré */
@@ -415,6 +465,8 @@ class OrderService
         }
 
         DB::transaction(function () use ($actor, $order, $note) {
+            // Report ou retour du livreur encore à valider : cette décision le remplace
+            app(OrderProposals::class)->settle($order, $actor);
             $order->markForReturn($actor->merchant_id !== null ? ReturnCause::Merchant : ReturnCause::Company);
             $order->save();
             $this->journal->record($order, $actor, OrderEventType::ReturnRequested, ['note' => $note]);

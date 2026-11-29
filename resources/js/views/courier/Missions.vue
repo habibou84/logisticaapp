@@ -95,7 +95,8 @@
       <p class="px-1 text-[13px] text-slate-600">{{ summary }}</p>
       <EmptyState v-if="!cards.length" :icon="sub[tab] === 'failed' ? 'echec' : 'livre'" :title="emptyTitle" text="La liste se met à jour toute seule." />
 
-      <!-- Plusieurs colis chez la même boutique : une seule mission ; livraisons d'un même lot à la suite -->
+      <!-- Plusieurs colis chez la même boutique : une seule mission ; retours d'un même client : une seule carte ;
+           livraisons d'un même lot à la suite -->
       <template v-for="c in cards" :key="c.key">
         <p v-if="c.lotHeader" class="px-1 pt-1 text-[13px] font-semibold text-slate-600">Lot · {{ c.lotHeader.name }} ({{ c.lotHeader.count }})</p>
         <component
@@ -111,10 +112,11 @@
                 <span v-if="c.cod" class="whitespace-nowrap font-bold tabular-nums">{{ money(c.cod) }}</span>
               </div>
               <p class="flex items-center gap-1 truncate text-sm text-slate-600"><Icone nom="adresse" taille="petite" /><span class="truncate">{{ c.place }}</span></p>
+              <p v-if="c.note" class="mt-0.5 text-sm font-semibold text-slate-700">{{ c.note }}</p>
               <div class="mt-2 flex flex-wrap items-center gap-1.5">
                 <span v-if="c.toAccept" class="rounded-full bg-amber-50 px-2 py-0.5 text-[13px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200">{{ c.missions.length > 1 ? `${c.toAccept} à accepter` : 'Nouvelle · à accepter' }}</span>
                 <span v-else-if="c.started" class="rounded-full bg-blue-50 px-2 py-0.5 text-[13px] font-medium text-blue-800 ring-1 ring-inset ring-blue-200">En route</span>
-                <StatusBadge v-else-if="c.status" :status="c.status" :label="c.statusLabel" />
+                <StatusBadge v-else-if="c.status && !c.note" :status="c.status" :label="c.statusLabel" />
                 <span v-if="c.done" :class="['inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[13px] font-medium ring-1 ring-inset', c.failed ? 'bg-red-50 text-red-700 ring-red-200' : 'bg-emerald-50 text-emerald-800 ring-emerald-200']">
                   <Icone :nom="c.failed ? 'echec' : 'livre'" taille="petite" />{{ c.done }}
                 </span>
@@ -192,6 +194,8 @@ const missions = ref([])
 const history = ref([])
 const wallet = ref(null)
 const returnSlips = ref([])
+// Remise confirmée par le client (QR code) : les colis d'un bon se remettent avec les autres, depuis la carte du client
+const withQr = computed(() => !!auth.user?.company?.return_confirmation)
 const loading = ref(true)
 const stale = ref(false)
 const error = ref('')
@@ -279,7 +283,9 @@ const todo = computed(() => {
   }
   if (mad.value) lines.push({ key: 'mad', tone: 'neutre', icon: 'marchand', title: `À la disposition de ${mad.value.merchant}`, text: `${mad.value.reserved_now ? 'Ses courses vous sont confiées en priorité' : 'Pas en ce moment'}${mad.value.from ? ` · ${mad.value.from}–${mad.value.to}` : ''}` })
   if (otherDays.value) lines.push({ key: 'other-days', tone: 'neutre', icon: 'date', title: `${otherDays.value} livraison${otherDays.value > 1 ? 's' : ''} prévue${otherDays.value > 1 ? 's' : ''} un autre jour`, text: 'Pas affichée' + (otherDays.value > 1 ? 's' : '') + ' ici : voyez avec l\'agence.' })
-  for (const s of returnSlips.value) {
+  // Bons de retour à faire signer : seulement si l'entreprise ne demande pas la confirmation du client (QR code) ;
+  // sinon les colis d'un bon se remettent avec les autres, depuis la carte du client
+  for (const s of withQr.value ? [] : returnSlips.value) {
     lines.push({ key: `slip${s.id}`, tone: 'attention', icon: 'bon-retour', to: `/livreur/retours/${s.id}`, title: `${s.orders_count} colis à rendre à ${s.merchant.business_name}`, text: `Bon ${s.reference} · faites signer le client à la remise` })
   }
   if (messages.unread) lines.push({ key: 'messages', tone: 'info', icon: 'message', to: '/livreur/messages', title: `${messages.unread} consigne${messages.unread > 1 ? 's' : ''} de l'agence à lire` })
@@ -328,10 +334,11 @@ const cards = computed(() => {
     const lotOf = (m) => m.order.lot?.id ?? 0
     list = [...list].sort((a, b) => (lotOf(a) === lotOf(b) ? 0 : lotOf(a) === 0 ? 1 : lotOf(b) === 0 ? -1 : lotOf(a) - lotOf(b)))
   }
-  // Ramassages : colis d'une même boutique (même adresse) regroupés en une carte
+  // Ramassages : colis d'une même boutique (même adresse) regroupés en une carte ; retours : une carte par client
   const groups = new Map()
   for (const m of list) {
-    const key = m.type === 'pickup' && m.pickup_group ? m.pickup_group : `m${m.id}`
+    const merchant = m.order?.merchant?.id ?? m.order?.merchant_id
+    const key = m.type === 'pickup' && m.pickup_group ? m.pickup_group : (m.type === 'return' && merchant ? `retour-${merchant}` : `m${m.id}`)
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(m)
   }
@@ -343,17 +350,19 @@ const cards = computed(() => {
     const lotHeader = lot && lot.id !== previousLot && lotCount(lot.id) > 1 ? { name: lot.name, count: lotCount(lot.id) } : null
     previousLot = lot?.id ?? null
     const near = type === 'delivery' ? nearbyReturn(first, stops.value) : null
+    const returnGroup = type === 'return' && key.startsWith('retour-') ? key.slice(7) : null
     return {
       key,
       lotHeader,
-      link: ms.length > 1 ? `/livreur/ramassage/${key}` : `/livreur/missions/${first.id}`,
-      icon: ms.length > 1 ? 'marchand' : ICON[type],
+      link: returnGroup ? `/livreur/retour/${returnGroup}` : (ms.length > 1 ? `/livreur/ramassage/${key}` : `/livreur/missions/${first.id}`),
+      icon: ms.length > 1 && !returnGroup ? 'marchand' : ICON[type],
       tone: TONE[type],
-      title: ms.length > 1 ? `${missionName(first)} : ${ms.length} colis` : missionName(first),
+      title: ms.length > 1 && !returnGroup ? `${missionName(first)} : ${ms.length} colis` : missionName(first),
+      note: returnGroup ? `${ms.length} colis à rendre · rien à encaisser` : '',
       place: placeOf(first),
       cod: type === 'delivery' && !first.order.billed_monthly ? first.order.amounts?.cod_amount : 0,
       toAccept: ms.filter((m) => m.status === 'assigned').length,
-      started: ms.length > 1 && ms.some((m) => m.order.status === 'pickup_in_progress'),
+      started: returnGroup ? ms.some((m) => m.order.status === 'returning') : ms.length > 1 && ms.some((m) => m.order.status === 'pickup_in_progress'),
       status: first.order.status,
       statusLabel: first.order.status_label,
       stop: stopOf.value.get(first.id),
