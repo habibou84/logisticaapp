@@ -85,6 +85,8 @@ class Order extends Model
         'shipment_contents',
         // Distribution : courses saisies ensemble (une par type d'envoi)
         'shipment_group',
+        // Gardée aujourd'hui malgré l'heure limite ou la journée fermée (administrateur, dispatch)
+        'after_cutoff',
         // Pli : ce que c'est (facture, courrier, carte d'invitation…)
         'pli_kind',
         // Valeur déclarée du colis (F CFA) : en cas de perte ou de dommage
@@ -139,6 +141,7 @@ class Order extends Model
             'billing_amount' => 'integer',
             'shipment_quantity' => 'integer',
             'shipment_contents' => 'array',
+            'after_cutoff' => 'boolean',
             'declared_value' => 'integer',
             'billing_units' => 'integer',
             'internal_due_at' => 'datetime',

@@ -12,6 +12,8 @@
       <span v-if="order.return_requested && !['returned', 'return_assigned', 'returning'].includes(order.status)" class="text-xs rounded-full bg-rose-100 text-rose-700 px-2 py-0.5">{{ order.return_cause_label || 'Retour à organiser' }}</span>
       <!-- Demande d'un agent du client : elle attend l'accord de son chef de service -->
       <span v-if="order.approval?.awaiting" class="text-xs rounded-full bg-amber-100 text-amber-800 px-2 py-0.5" title="Ni validable ni assignable avant l'accord du client"><Icone nom="main" taille="petite" class="inline align-[-0.15em]" /> Attend le chef de service du client</span>
+      <!-- Gardée aujourd'hui malgré l'heure limite (administrateur, dispatch) -->
+      <span v-if="order.after_cutoff" class="text-xs rounded-full bg-amber-100 text-amber-800 px-2 py-0.5" title="Prévue aujourd'hui malgré l'heure limite ou la journée fermée"><Icone nom="heure" taille="petite" class="inline align-[-0.15em]" /> Après l'heure limite</span>
       <span v-if="order.follow_up" :class="['text-xs rounded-full px-2 py-0.5', order.follow_up.holds ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700']"><Icone :nom="order.follow_up.holds ? 'pause' : 'epingle'" taille="petite" class="inline align-[-0.15em]" /> {{ order.follow_up.label }}</span>
       <RouterLink v-if="order.renewed_from" :to="`/admin/courses/${order.renewed_from.id}`" class="text-xs rounded-full bg-blue-50 text-blue-700 px-2 py-0.5"><Icone nom="repeter" taille="petite" class="inline align-[-0.15em]" /> Reconduite de {{ order.renewed_from.tracking_code }}</RouterLink>
       <div class="ml-auto flex gap-2">

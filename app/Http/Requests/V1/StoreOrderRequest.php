@@ -90,6 +90,8 @@ class StoreOrderRequest extends FormRequest
             'delivery_lat' => ['nullable', 'numeric', 'between:-90,90'],
             'delivery_lng' => ['nullable', 'numeric', 'between:-180,180'],
             'delivery_scheduled_date' => ['nullable', 'date', 'after_or_equal:today'],
+            // Administrateur et dispatch : livrer aujourd'hui malgré l'heure limite ou la journée fermée
+            'deliver_today_anyway' => ['sometimes', 'boolean'],
             'delivery_time_slot' => ['nullable', 'string', 'max:20'],
 
             'description' => ['nullable', 'string', 'max:1000'],

@@ -258,8 +258,20 @@
       <!-- 4. Quand livrer -->
       <section id="when-field" class="card space-y-4 p-5">
         <h3 class="flex items-center gap-2.5 text-lg font-semibold"><span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100"><Icone nom="date" /></span><span>Quand livrer <span class="text-red-600">*</span></span></h3>
-        <ChoiceCards v-model="when" :options="deliveryOptions" :columns="3" label="Jour de livraison" :invalid="!!errors.when" />
-        <p v-if="closed" class="text-sm text-texte-secondaire"><Icone nom="jour-ferme" taille="petite" class="inline align-text-bottom" /> {{ closedReason }} : le ramassage peut quand même se faire aujourd'hui.</p>
+        <!-- Journée fermée : l'administrateur et le dispatch peuvent quand même livrer aujourd'hui, après confirmation -->
+        <p v-if="forcible && !form.deliver_today_anyway" class="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <Icone nom="heure" taille="petite" class="mt-0.5 shrink-0" />
+          <span><strong>{{ closedReason }}.</strong> Vous pouvez quand même prévoir la course aujourd'hui : une confirmation vous sera demandée.</span>
+        </p>
+        <ChoiceCards v-model="when" :options="dayCards" :columns="3" label="Jour de livraison" :invalid="!!errors.when" />
+        <p v-if="form.deliver_today_anyway" class="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <Icone nom="alerte" taille="petite" class="mt-0.5 shrink-0" />
+          <span>
+            Course prévue <strong>aujourd'hui, après la fermeture</strong> : elle ne sera pas reportée à demain. Le dispatch la voit marquée « Après l'heure limite ».
+            <button type="button" class="underline text-lien" @click="when = 'tomorrow'">Livrer demain plutôt</button>
+          </span>
+        </p>
+        <p v-else-if="closed && !forcible" class="text-sm text-texte-secondaire"><Icone nom="jour-ferme" taille="petite" class="inline align-text-bottom" /> {{ closedReason }} : le ramassage peut quand même se faire aujourd'hui.</p>
         <div class="flex flex-wrap items-end gap-3">
           <div v-if="when === 'other'">
             <label class="label" for="date">Date</label>
@@ -336,7 +348,11 @@
         <template v-if="activityChoices.length > 1"><dt class="text-texte-secondaire">Activité</dt><dd>{{ activityLabel || '—' }}</dd></template>
         <dt class="text-texte-secondaire">Pour</dt><dd class="truncate">{{ recipientSummary || '—' }}</dd>
         <dt class="text-texte-secondaire">À</dt><dd>{{ zoneLabel(form.delivery_zone_id) || '—' }}</dd>
-        <dt class="text-texte-secondaire">Quand</dt><dd>{{ form.delivery_scheduled_date ? longDay(form.delivery_scheduled_date) : '—' }}</dd>
+        <dt class="text-texte-secondaire">Quand</dt>
+        <dd>
+          {{ form.delivery_scheduled_date ? longDay(form.delivery_scheduled_date) : '—' }}
+          <span v-if="form.deliver_today_anyway" class="mt-1 block w-fit rounded-full border border-amber-200 bg-amber-50 px-2 text-sm font-medium text-amber-800">après l'heure limite</span>
+        </dd>
       </dl>
       <div class="space-y-1 text-sm lg:border-t lg:border-bordure lg:pt-3">
         <p v-if="quoteError" class="text-critique">{{ quoteError }}</p>
@@ -388,6 +404,7 @@ import { useDepartments } from '../composables/useDepartments'
 import DestinationSearch from './destinations/DestinationSearch.vue'
 import { applyDestination, clearDestination, usesDirectory } from '../utils/destinations'
 import { longDay, useDeliveryDate } from '../composables/useDeliveryDate'
+import { confirmDialog } from '../composables/useDialog'
 
 const props = defineProps({
   submitLabel: { type: String, default: 'Enregistrer la course' },
@@ -410,6 +427,8 @@ const form = reactive({
   delivery_address: '',
   delivery_landmark: '',
   delivery_scheduled_date: null,
+  // Administrateur et dispatch : livrer aujourd'hui malgré l'heure limite ou la journée fermée (confirmé)
+  deliver_today_anyway: false,
   delivery_time_slot: null,
   description: '',
   items_amount: 0,
@@ -467,7 +486,25 @@ const mark = (key) => (parsed[key] ? 'ring-1 ring-amber-400 bg-amber-50' : '')
 const touched = (key) => { delete parsed[key] }
 
 // Jour de livraison : choix obligatoire, « Aujourd'hui » impossible quand la journée est fermée
-const { when, options: deliveryOptions, closed, closedReason, minDate, summary: dateSummary, isChosen: dateChosen, load: loadDeliveryDay, reset: resetDate } = useDeliveryDate(form)
+const { today: deliveryToday, when, options: deliveryOptions, closed, forcible, closedReason, minDate, summary: dateSummary, isChosen: dateChosen, load: loadDeliveryDay, reset: resetDate } = useDeliveryDate(form)
+
+// Aujourd'hui alors que la journée est fermée (administrateur, dispatch) : confirmation, sinon demain
+watch(() => form.delivery_scheduled_date, async (date) => {
+  if (date !== deliveryToday.value || !forcible.value) {
+    form.deliver_today_anyway = false
+    return
+  }
+  if (form.deliver_today_anyway) return
+  const yes = await confirmDialog(
+    `${closedReason.value} : vous avez pourtant choisi aujourd'hui. Si vous confirmez, la course reste prévue aujourd'hui (elle n'est pas reportée à demain) et le dispatch la voit marquée « Après l'heure limite ».`,
+    { title: 'Livrer aujourd\'hui malgré l\'heure limite ?', okLabel: 'Oui, livrer aujourd\'hui', cancelLabel: 'Non, livrer demain', danger: false },
+  )
+  if (form.delivery_scheduled_date !== date) return
+  if (yes) form.deliver_today_anyway = true
+  else when.value = 'tomorrow'
+})
+// « Aujourd'hui » confirmé après la fermeture
+const dayCards = computed(() => deliveryOptions.value.map((o) => (o.value === 'today' && form.deliver_today_anyway ? { ...o, description: 'hors délai · confirmé' } : o)))
 
 // Jour choisi : l'erreur disparaît
 watch(dateChosen, (chosen) => { if (chosen && errors.value.when) errors.value = {} })
@@ -761,6 +798,7 @@ async function submit(again = false) {
   try {
     const payload = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== '' && v !== null))
     if (isMerchant.value) delete payload.merchant_id
+    if (!form.deliver_today_anyway) delete payload.deliver_today_anyway
     if (form.pickup_hub_id) {
       delete payload.pickup_zone_id
       delete payload.pickup_address

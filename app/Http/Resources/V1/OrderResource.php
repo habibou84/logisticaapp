@@ -131,6 +131,9 @@ class OrderResource extends JsonResource
                 'delivery_delay' => $this->delivery_delay?->value,
             ],
             // Distribution, MAD : rien à encaisser, la course passe sur la facture du mois
+            // Gardée aujourd'hui malgré l'heure limite (administrateur, dispatch) et toujours prévue ce jour-là
+            'after_cutoff' => (bool) $this->after_cutoff
+                && $this->delivery_scheduled_date?->toDateString() === $this->first_delivery_date?->toDateString(),
             'billed_monthly' => in_array($this->activity, ActivityOptions::ACTIVITIES, true),
             // Preuve de remise demandée au livreur (réglages de l'entreprise ou du contrat), et celle reçue
             // (accusé de réception sur l'étiquette : sa photo est demandée)

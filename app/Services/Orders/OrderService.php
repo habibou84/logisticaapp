@@ -280,8 +280,16 @@ class OrderService
                 'meta' => ['source' => $source],
             ]);
 
-            // Règles de validation : journée fermée (heure limite ou dispatch) → livraison au prochain jour
-            $postponed = $this->deliveryDay->postponeIfClosed($order, $company);
+            // Règles de validation : journée fermée (heure limite ou dispatch) → livraison au prochain jour,
+            // sauf si l'administrateur ou le dispatch a confirmé la livraison aujourd'hui
+            $postponed = null;
+            if (! empty($data['deliver_today_anyway']) && $this->deliveryDay->canForceToday($actor)) {
+                if ($kept = $this->deliveryDay->keepToday($order, $company)) {
+                    $this->journal->record($order, $actor, OrderEventType::Note, ['note' => "Prévue aujourd'hui malgré la fermeture ({$kept})"]);
+                }
+            } else {
+                $postponed = $this->deliveryDay->postponeIfClosed($order, $company);
+            }
 
             // Demande d'un agent : d'abord l'accord du chef de son service, puis la validation habituelle
             if ($this->departments->needsApproval($actor, $order)) {
