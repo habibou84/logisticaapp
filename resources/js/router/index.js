@@ -108,23 +108,25 @@ const routes = [
       // Anciennes pages Départements et Comptes : onglets de la fiche du client
       { path: 'marchands/:id(\\d+)/departements', redirect: (to) => ({ path: '/admin/marchands', query: { id: to.params.id, onglet: 'departements' } }) },
       { path: 'marchands/:id(\\d+)/comptes', redirect: (to) => ({ path: '/admin/marchands', query: { id: to.params.id, onglet: 'comptes' } }) },
-      // Activité des livreurs : suivi du jour et, en onglets, carte, disponibles, colis en main, remontées terrain, planning
+      // Activité des livreurs : écran d'ensemble (liste ou carte, à surveiller) et écrans détaillés : disponibles, pointages, colis en main, remontées terrain, planning
       {
         path: 'activite',
         component: () => import('../views/admin/activity/CourierActivity.vue'),
         meta: { permission: ACTIVITY_TABS.map((t) => t.permission) },
         children: [
+          // Écran d'ensemble : livreurs en liste ou sur la carte, remontées terrain et colis gardés à côté
           {
             path: '',
-            component: () => import('../views/admin/activity/DailyTracking.vue'),
+            component: () => import('../views/admin/activity/ActivityBoard.vue'),
+            props: { view: 'liste' },
             meta: { permission: 'orders.dispatch' },
-            // Sans le suivi du jour (planning ou remontées seulement) : le premier onglet permis
+            // Sans le suivi du jour (planning ou remontées seulement) : le premier écran permis
             beforeEnter: () => {
               const auth = useAuthStore()
               return auth.can('orders.dispatch') ? true : (ACTIVITY_TABS.find((t) => auth.can(t.permission))?.to ?? '/admin')
             },
           },
-          { path: 'carte', component: () => import('../views/admin/CourierMap.vue'), meta: { permission: 'orders.dispatch' } },
+          { path: 'carte', component: () => import('../views/admin/activity/ActivityBoard.vue'), props: { view: 'carte' }, meta: { permission: 'orders.dispatch' } },
           { path: 'disponibles', component: () => import('../views/admin/CourierAvailability.vue'), meta: { permission: 'orders.dispatch' } },
           { path: 'pointages', component: () => import('../views/admin/Shifts.vue'), meta: { permission: 'orders.dispatch' } },
           { path: 'colis', component: () => import('../views/admin/HeldParcels.vue'), meta: { permission: 'orders.dispatch' } },
