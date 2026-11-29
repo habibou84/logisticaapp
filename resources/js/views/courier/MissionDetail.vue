@@ -7,14 +7,14 @@
       <div class="flex items-center justify-between">
         <span class="text-xs font-semibold uppercase tracking-wide text-[var(--app-color)]">
           {{ mission.type_label }}
-          <span v-if="billed" :class="['ml-1 rounded-full px-2 py-0.5 normal-case tracking-normal', order.activity === 'mad' ? 'bg-violet-100 text-violet-800' : 'bg-amber-100 text-amber-800']">{{ order.activity_label }}</span>
+          <span v-if="billed" :class="['ml-1 rounded-full px-2 py-0.5 normal-case tracking-normal', order.activity === 'mad' ? 'bg-slate-100 text-slate-700' : 'bg-amber-50 text-amber-800']">{{ order.activity_label }}</span>
         </span>
         <StatusBadge :status="order.status" :label="order.status_label" />
       </div>
-      <p v-if="mission.offline" class="rounded-xl bg-sky-50 text-sky-900 p-3 text-sm">
+      <p v-if="mission.offline" class="rounded-xl bg-blue-50 text-blue-900 p-3 text-sm">
         <Icone nom="sablier" taille="petite" class="inline" /> Enregistré sur votre téléphone : envoi automatique au retour du réseau.
       </p>
-      <p v-if="shipping" class="rounded-xl bg-indigo-50 text-indigo-900 p-3 font-medium">
+      <p v-if="shipping" class="rounded-xl bg-blue-50 text-blue-900 p-3 font-medium">
         <Icone nom="expedition" taille="petite" class="inline" /> Expédition : déposez le colis à la gare ou chez le transporteur, payez l'envoi et gardez le ticket.
       </p>
       <p v-if="mission.gain" class="text-sm font-semibold text-emerald-700"><Icone nom="gain" taille="petite" class="inline" /> Votre gain prévu : + {{ money(mission.gain) }}</p>
@@ -28,24 +28,14 @@
         <button type="button" class="font-semibold text-[var(--app-color)]" :disabled="locating" @click="locateHere">{{ locating ? 'Position…' : 'Je suis sur place : enregistrer' }}</button>
       </div>
       <!-- Département du client : chez qui ramasser, à qui remettre -->
-      <p v-if="targetDepartment" class="rounded-xl bg-violet-50 p-3 text-violet-900">
+      <p v-if="targetDepartment" class="rounded-xl bg-slate-100 p-3 text-slate-800">
         <Icone nom="entreprise" taille="petite" class="inline" /> <strong>{{ targetDepartment.label }}</strong><template v-if="targetDepartment.location"> · {{ targetDepartment.location }}</template>
         <span v-if="targetDepartment.manager_name" class="block text-sm"><Icone nom="client" taille="petite" class="inline" /> {{ targetDepartment.manager_name }}</span>
         <span v-if="mission.type === 'pickup' && order.to_department" class="block text-sm">Courrier interne vers {{ order.to_department.label }}</span>
       </p>
       <p v-if="mission.type === 'delivery' && order.delivery.scheduled_date" class="text-sm text-slate-600">Prévue le {{ date(order.delivery.scheduled_date) }} {{ order.delivery.time_slot ? `(${order.delivery.time_slot}h)` : '' }}</p>
 
-      <div class="grid grid-cols-3 gap-2 pt-2">
-        <a :href="telLink(target.phone)" class="tap rounded-2xl bg-slate-100 py-3 flex flex-col items-center gap-1 text-sm font-medium active:bg-slate-200">
-          <Icone nom="appeler" taille="grande" />Appeler
-        </a>
-        <a :href="whatsappLink(target.phone)" target="_blank" class="tap rounded-2xl bg-slate-100 py-3 flex flex-col items-center gap-1 text-sm font-medium active:bg-slate-200">
-          <Icone nom="message" taille="grande" />WhatsApp
-        </a>
-        <a :href="mapsLink(target.lat, target.lng, `${target.address || ''} ${target.zone}`)" target="_blank" class="tap rounded-2xl bg-slate-100 py-3 flex flex-col items-center gap-1 text-sm font-medium active:bg-slate-200">
-          <Icone nom="itineraire" taille="grande" />Itinéraire
-        </a>
-      </div>
+      <ContactActions class="pt-2" :phone="target.phone" :maps-href="mapsLink(target.lat, target.lng, `${target.address || ''} ${target.zone}`)" />
       <a v-if="target.phone2" :href="telLink(target.phone2)" class="block text-center text-sm text-[var(--app-color)] font-medium pt-1"><Icone nom="appeler" taille="petite" class="inline" /> Autre numéro : {{ target.phone2 }}</a>
     </section>
 
@@ -59,7 +49,7 @@
         <span class="text-slate-600">À encaisser</span>
         <span class="text-3xl font-bold">{{ money(order.amounts.cod_amount) }}</span>
       </div>
-      <p v-if="order.from_warehouse && mission.type === 'delivery' && ['delivery_assigned', 'at_hub'].includes(order.status)" class="rounded-xl bg-sky-50 p-3 text-sky-900">
+      <p v-if="order.from_warehouse && mission.type === 'delivery' && ['delivery_assigned', 'at_hub'].includes(order.status)" class="rounded-xl bg-blue-50 p-3 text-blue-900">
         <Icone nom="depot" taille="petite" class="inline" /> À récupérer à l'entrepôt <strong>{{ order.pickup.hub_name }}</strong><span v-if="order.pickup.address"> · {{ order.pickup.address }}</span>
       </p>
       <ul v-if="order.items?.length" class="text-slate-700 space-y-0.5">
@@ -74,7 +64,7 @@
       <p v-if="order.package.merchant_note" class="rounded-xl bg-amber-50 p-3 text-amber-900"><Icone nom="note" taille="petite" class="inline" /> {{ order.package.merchant_note }}</p>
       <!-- Étiquette pas encore imprimée par le client : à vérifier au ramassage -->
       <p v-if="mission.type === 'pickup' && order.label && !order.label.printed_at" class="rounded-xl bg-slate-100 p-3 text-slate-700"><Icone nom="etiquette" taille="petite" class="inline" /> Étiquette pas encore imprimée : vérifiez que le colis est bien identifié, sinon l'agence l'imprimera au dépôt.</p>
-      <p class="font-mono text-xs text-slate-400">{{ order.tracking_code }}<span v-if="mission.type === 'pickup'"> · {{ order.merchant?.business_name }}</span></p>
+      <p class="text-[13px] font-medium tabular-nums text-slate-600">{{ order.tracking_code }}<span v-if="mission.type === 'pickup'"> · {{ order.merchant?.business_name }}</span></p>
     </section>
 
     <!-- Frais déclarés -->
@@ -101,12 +91,12 @@
           <button v-if="canScanLabel" type="button" :class="['m-btn-secondary', pickupCheck ? 'text-emerald-700' : '']" @click="openLabelScan">
             <Icone :nom="pickupCheck ? 'valider' : 'scanner'" />{{ pickupCheck ? (pickupCheck === 'scan' ? 'Étiquette scannée' : 'Code du colis vérifié') : 'Scanner l\'étiquette' }}
           </button>
-          <button v-if="primary" :class="[primary.class, 'text-lg py-5']" :disabled="busy" @click="primary.action()"><Icone :nom="primary.icon" />{{ primary.label }}</button>
+          <button v-if="primary" :class="[primary.class, 'text-lg py-5']" :disabled="busy" @click="primary.action()"><Icone :nom="primary.icon" taille="grande" />{{ primary.label }}</button>
           <div class="grid grid-cols-4 gap-2">
-            <button v-if="canReportIncident" class="m-btn-secondary py-3 px-1 text-sm text-red-600" @click="openIncident"><Icone nom="alerte" taille="petite" />Problème</button>
-            <button class="m-btn-secondary py-3 px-1 text-sm" @click="sheet = 'note'"><Icone nom="note" taille="petite" />Note</button>
-            <button class="m-btn-secondary py-3 px-1 text-sm" @click="openExpense"><Icone nom="frais" taille="petite" />Frais</button>
-            <PhotoCapture class="m-btn-secondary py-3 px-1 text-sm" @captured="uploadPhoto"><Icone nom="photo" taille="petite" />Photo</PhotoCapture>
+            <button v-if="canReportIncident" class="m-btn-secondary flex-col gap-0.5 py-2.5 px-1 text-[13px] text-red-700" @click="openIncident"><Icone nom="alerte" />Problème</button>
+            <button class="m-btn-secondary flex-col gap-0.5 py-2.5 px-1 text-[13px]" @click="sheet = 'note'"><Icone nom="note" />Note</button>
+            <button class="m-btn-secondary flex-col gap-0.5 py-2.5 px-1 text-[13px]" @click="openExpense"><Icone nom="frais" />Frais</button>
+            <PhotoCapture class="m-btn-secondary flex-col gap-0.5 py-2.5 px-1 text-[13px]" @captured="uploadPhoto"><Icone nom="photo" />Photo</PhotoCapture>
           </div>
           <!-- Mission confiée d'office, pas encore commencée : le livreur peut la rendre -->
           <button v-if="mission.can_report_impediment" class="w-full text-center text-sm text-slate-600 underline py-1" @click="sheet = 'refuse'">
@@ -287,6 +277,7 @@ import BottomSheet from '../../components/mobile/BottomSheet.vue'
 import ChoiceChips from '../../components/mobile/ChoiceChips.vue'
 import ReasonPicker from '../../components/mobile/ReasonPicker.vue'
 import { reasonsFor } from '../../utils/reasons'
+import ContactActions from '../../components/courier/ContactActions.vue'
 import HandoverFields from '../../components/courier/HandoverFields.vue'
 import { asksHandover, blankHandover, handoverPayload } from '../../utils/handover'
 import SignaturePad from '../../components/mobile/SignaturePad.vue'
@@ -299,7 +290,7 @@ import { photoQueue, sendOrderPhoto, syncPhotoQueue } from '../../composables/us
 import PhotoCapture from '../../components/mobile/PhotoCapture.vue'
 import QrScanner from '../../components/mobile/QrScanner.vue'
 import { pwa } from '../../composables/usePwa'
-import { date, DELIVERY_PAYMENT_METHODS, mapsLink, money, PAYMENT_METHODS, shipmentLabel, telLink, today, whatsappLink } from '../../utils/format'
+import { date, DELIVERY_PAYMENT_METHODS, mapsLink, money, PAYMENT_METHODS, shipmentLabel, telLink, today } from '../../utils/format'
 
 const route = useRoute()
 const router = useRouter()
