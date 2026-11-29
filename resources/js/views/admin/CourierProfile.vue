@@ -35,6 +35,7 @@
         <div class="flex flex-wrap gap-2">
           <a :href="telLink(c.phone)" class="btn-secondary"><Icone nom="appeler" /> Appeler</a>
           <a :href="whatsappLink(c.phone)" target="_blank" rel="noopener" class="btn-secondary"><Icone nom="message" /> WhatsApp</a>
+          <a v-if="appLink" :href="appLink" target="_blank" rel="noopener" class="btn-secondary" title="Envoyer par WhatsApp le lien de téléchargement de l'application Android"><Icone nom="mobile" /> Lien de l'application</a>
           <RouterLink :to="{ path: '/admin/courses', query: { courier_id: c.id } }" class="btn-secondary"><Icone nom="course" /> Ses courses</RouterLink>
           <RouterLink v-if="auth.can('orders.dispatch')" :to="{ path: '/admin/activite/carte', query: { livreur: c.id } }" class="btn-secondary"><Icone nom="carte" /> Carte</RouterLink>
           <button v-if="auth.can('couriers.manage')" type="button" class="btn-primary" @click="editing = true"><Icone nom="modifier" /> Modifier</button>
@@ -196,6 +197,8 @@ import CourierRatingsPanel from '../../components/ratings/CourierRatingsPanel.vu
 import ColumnChart from '../../components/stats/ColumnChart.vue'
 import { authImage } from '../../composables/useAuthImage'
 import { useAuthStore } from '../../stores/auth'
+import { branding, loadBranding } from '../../composables/useBranding'
+import { siteOrigin } from '../../native'
 import { date, dateTime, mapsLink, money, telLink, waitDuration, whatsappLink } from '../../utils/format'
 import { ACCEPT_MODES } from './settings/options'
 import { confirmDialog } from '../../composables/useDialog'
@@ -243,6 +246,14 @@ const scoreBadge = computed(() => {
   const s = score.value
   if (s === null || s === undefined) return 'bg-slate-100 text-slate-600'
   return s >= 4 ? 'bg-emerald-100 text-emerald-800' : s >= 3 ? 'bg-amber-100 text-amber-800' : 'bg-orange-100 text-orange-800'
+})
+// Lien de la page de téléchargement de l'application Android, envoyé depuis le WhatsApp de l'administrateur
+const appLink = computed(() => {
+  const link = whatsappLink(c.value?.phone)
+  if (!link) return null
+  const company = branding.name ? ` de ${branding.name}` : ''
+  const text = `Bonjour ${c.value.name}, voici l'application des livreurs${company} à installer sur votre téléphone Android : ${siteOrigin()}/application-livreur`
+  return `${link}?text=${encodeURIComponent(text)}`
 })
 const vehicleText = computed(() => p.value?.vehicle?.label || [VEHICLES[c.value?.vehicle_type], c.value?.vehicle_plate].filter(Boolean).join(' · ') || 'Véhicule non précisé')
 const duration = (m) => (m === null || m === undefined ? '—' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`)
@@ -361,6 +372,9 @@ function setDays(d) {
 
 watch(tab, (t) => { if (t === 'terrain' && !field.value) loadField() }, { immediate: true })
 watch([tab, days], () => router.replace({ query: { ...(tab.value !== 'activite' ? { onglet: tab.value } : {}), ...(days.value !== 30 ? { jours: days.value } : {}) } }))
-onMounted(load)
+onMounted(() => {
+  load()
+  loadBranding()
+})
 onBeforeUnmount(() => setPhoto(null))
 </script>

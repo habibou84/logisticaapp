@@ -3,6 +3,7 @@
 use App\Enums\ApiScope;
 use App\Http\Controllers\Api\Connect\ConnectController;
 use App\Http\Controllers\Api\Connect\PublicConnectController;
+use App\Http\Controllers\Api\CourierAppUploadController;
 use App\Http\Controllers\Api\CspReportController;
 use App\Http\Controllers\Api\PublicV1\PublicAccountController;
 use App\Http\Controllers\Api\PublicV1\PublicApiController;
@@ -112,6 +113,9 @@ Route::prefix('webhooks')->name('webhooks.')->group(function () {
 
 // Reprise depuis l'ancienne application (Laravel 5.8) : paquets envoyés par son bouton, avec la clé de reprise
 Route::post('legacy-import', [LegacyImportController::class, 'receive'])->middleware('throttle:120,1')->name('legacy-import.receive');
+
+// Application Android des livreurs : APK envoyé par GitHub après compilation (clé d'envoi)
+Route::post('internal/courier-app', [CourierAppUploadController::class, 'store'])->middleware('throttle:10,1')->name('courier-app.upload');
 
 // API publique des marchands (clé API, quota par clé) : contrat documenté dans public/docs/openapi.yaml
 Route::prefix('public/v1')->name('public.')->middleware(['api.key', 'throttle:public-api'])->controller(PublicApiController::class)->group(function () {
