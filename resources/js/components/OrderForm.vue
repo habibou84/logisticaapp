@@ -38,10 +38,10 @@
       <!-- Client à départements (distribution, MAD) : qui envoie, vers qui -->
       <DepartmentFields v-if="billed && departments.all.value.length" :form="form" :all="departments.all.value" :senders="departments.senders.value" :settings="departments.settings.value" :errors="errors" />
 
-      <PasteMessage v-if="!form.to_department_id" :merchant-id="merchantId" @parsed="applyParsed" />
+      <PasteMessage v-if="!internalMail" :merchant-id="merchantId" @parsed="applyParsed" />
 
       <!-- 1. Le destinataire -->
-      <section v-if="!form.to_department_id" class="card space-y-4 p-5">
+      <section v-if="!internalMail" class="card space-y-4 p-5">
         <h3 class="flex items-center gap-2.5 text-lg font-semibold"><span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100"><Icone nom="client" /></span>Le destinataire</h3>
         <!-- Annuaire des destinations (distribution, MAD) : la fiche se remplit toute seule -->
         <DestinationSearch
@@ -84,10 +84,10 @@
           </span>
         </div>
       </section>
-      <p v-else class="card p-5 text-sm text-texte-secondaire">Courrier interne : la course va à l'adresse et au responsable du département destinataire.</p>
+      <p v-else class="card p-5 text-sm text-texte-secondaire">Courrier interne : la course va {{ form.to_headquarters ? 'au siège, à l\'adresse et au contact du client.' : 'à l\'adresse et au responsable du département destinataire.' }}</p>
 
       <!-- 2. Où livrer -->
-      <section v-if="!form.to_department_id" class="card space-y-4 p-5">
+      <section v-if="!internalMail" class="card space-y-4 p-5">
         <h3 class="flex items-center gap-2.5 text-lg font-semibold"><span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100"><Icone nom="adresse" /></span>Où livrer</h3>
         <div>
           <p v-if="parsed.delivery_zone_id" class="mb-1 text-sm"><span class="check">Lieu de livraison à vérifier</span></p>
@@ -451,6 +451,7 @@ const form = reactive({
   // Départements du client : qui envoie, vers lequel (courrier interne), qui a demandé
   department_id: null,
   to_department_id: null,
+  to_headquarters: null,
   requested_by: '',
   // Destination de l'annuaire
   destination_id: null,
@@ -556,6 +557,8 @@ function pickDestination(d) {
   applyDestination(form, d)
 }
 watch(directory, (v) => { if (!v && destination.value) { destination.value = null; form.destination_id = null } })
+// Courrier interne : vers un autre département ou vers le siège
+const internalMail = computed(() => !!form.to_department_id || !!form.to_headquarters)
 const departments = useDepartments(computed(() => (isMerchant.value ? auth.user.merchant_id : form.merchant_id)), { mine: isMerchant.value })
 const client = computed(() => (isMerchant.value ? auth.user?.merchant : merchants.value.find((m) => m.id === form.merchant_id)) || null)
 const activityChoices = computed(() => {
