@@ -42,7 +42,7 @@ Pour chaque ligne, créer une fiche dans le coffre-fort (modèle en section 4).
 | **Anthropic** (facultatif) | Lecture des commandes WhatsApp écrites librement | Compte et clé d'API. |
 | **FNE** (facturation électronique) | Saisie dans *Réglages* de l'application | Accès au portail FNE ; la clé elle-même est en base, chiffrée par `APP_KEY`. |
 | **Apple Developer / Google Play Console** | Applications mobiles, publiées au nom de Logistica | Comptes au nom de Logistica (D-U-N-S demandé par Apple pour une entreprise), 2FA, et plus tard les fichiers de signature (keystore Android + mot de passe, certificats iOS). **Un keystore Android perdu empêche toute mise à jour de l'application sur le Play Store.** |
-| **Jibiat Marchand** | Application e-commerçant reliée par l'API publique | Accès d'administration de son côté ; les clés d'API se gèrent dans Logistica (*Réglages › API et webhooks*). |
+| **Boutiques en ligne reliées par l'API publique** | Commandes envoyées par les e-commerçants (`/api/public/v1`) | Rien à ranger côté Logistica : chaque e-commerçant garde sa clé ; elles se créent et se révoquent dans *Réglages › API et webhooks*. |
 
 ### 2.2 Serveur
 
@@ -237,7 +237,7 @@ Toujours : faire la sauvegarde (`bash deploy/backup.sh avant-rotation`), modifie
 | `REVERB_APP_KEY` / `SECRET` | `.env` puis `bash deploy/update.sh` (la clé est compilée dans l'interface). |
 | `APP_KEY` | **Délicat.** Mettre l'ancienne valeur dans `APP_PREVIOUS_KEYS=` et la nouvelle dans `APP_KEY`, appliquer : Laravel lit encore les anciennes données. Les garder toutes les deux dans le coffre. Ne jamais supprimer l'ancienne tant que des données chiffrées avec elle existent. |
 | Phrase des sauvegardes | Nouvelle phrase = nouveau dossier chiffré ; garder l'ancienne phrase tant que les anciennes copies (jusqu'à 12 mois) existent. |
-| Clés API des e-commerçants (Jibiat Marchand) | Dans l'application, *Réglages › API et webhooks* : créer la nouvelle clé, la donner au marchand, révoquer l'ancienne. |
+| Clés API des e-commerçants | Dans l'application, *Réglages › API et webhooks* : créer la nouvelle clé, la donner au marchand, révoquer l'ancienne. |
 
 ---
 
