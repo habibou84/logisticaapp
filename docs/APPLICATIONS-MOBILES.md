@@ -35,12 +35,57 @@ Côté serveur : origines des applications autorisées par CORS (`https://localh
 
 ## Obtenir une application Android de test (APK)
 
-À chaque modification fusionnée (ou à la demande : onglet **Actions** → « Applications mobiles » →
+Pour les livreurs : la page de téléchargement ci-dessous. Pour les essais : à chaque modification fusionnée (ou à la demande : onglet **Actions** → « Applications mobiles » →
 **Run workflow**), GitHub compile les deux APK. Dans l'exécution terminée, section **Artifacts** :
 `jibiat-livreur-apk` et `jibiat-ecommercant-apk` (fichiers zip contenant `app-debug.apk`, gardés 30 jours).
 
 Installation sur un téléphone Android : copier l'APK sur le téléphone, l'ouvrir, autoriser l'installation
 depuis cette source si Android le demande. Ces APK de test ne passent pas par le Play Store.
+
+## Page de téléchargement pour les livreurs (`/application-livreur`)
+
+Les livreurs installent l'application depuis **`https://app.logisticadelivery.com/application-livreur`** : un
+bouton « Télécharger l'application » et les étapes d'installation. Le lien s'envoie depuis la fiche d'un livreur
+(bouton **Lien de l'application**, par WhatsApp) ; il est aussi sous l'écran de connexion livreur du navigateur.
+La préproduction a la sienne (`preprod.logisticadelivery.com/application-livreur`, derrière le code d'accès),
+avec l'APK préprod.
+
+Fonctionnement :
+1. À chaque commit de `production` (et de `main` pour la préprod), GitHub compile l'APK livreur, le signe avec la
+   **clé fixe** (chaque version s'installe par-dessus la précédente, numéro de version croissant `1.<n>`) et le
+   dépose dans un dossier public Cloudflare R2 : `livreur/production/` ou `livreur/preprod/`, avec
+   `version.json` (dernière version) et `commits/<commit>.json`.
+2. Le site lit le fichier du commit qu'il fait tourner : la production, installée la nuit, ne propose le nouvel
+   APK qu'une fois le nouveau code installé (sinon : la dernière version publiée).
+3. Sans clé ni secrets R2, rien n'est publié (APK de test seulement dans Actions) et la page affiche « Bientôt
+   disponible ».
+
+### Mise en place (une fois)
+
+**Clé de signature** (à garder précieusement : sans elle, plus de mise à jour possible par-dessus l'application
+installée). Avec Java (`keytool`) :
+```bash
+keytool -genkeypair -v -keystore jibiat-livreur.jks -alias jibiat -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 jibiat-livreur.jks > jibiat-livreur.jks.b64
+```
+Secrets GitHub (Settings › Secrets and variables › Actions) : `ANDROID_KEYSTORE_BASE64` (contenu du `.b64`),
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`jibiat`), `ANDROID_KEY_PASSWORD`. Copie du `.jks` et des mots
+de passe dans un coffre (gestionnaire de mots de passe), hors du serveur.
+
+**Cloudflare R2** :
+1. R2 › Create bucket : `logistica-apk` (séparé de celui des sauvegardes).
+2. Dans le bucket : Settings › Public access › **R2.dev subdomain** : Allow (ou un domaine à vous, ex.
+   `apk.logisticadelivery.com`). Noter l'adresse publique (`https://pub-….r2.dev`).
+3. R2 › Manage API tokens › Create API token : **Object Read & Write**, limité au bucket `logistica-apk`.
+4. Secrets GitHub : `R2_ACCOUNT_ID` (identifiant du compte Cloudflare), `R2_APK_BUCKET` (`logistica-apk`),
+   `R2_APK_ACCESS_KEY_ID`, `R2_APK_SECRET_ACCESS_KEY`.
+5. Dans le `.env` de chaque installation, puis `deploy/update.sh` (ou attendre la prochaine mise à jour) :
+   `/opt/logistica` : `COURIER_APK_URL=https://pub-….r2.dev/livreur/production` ;
+   `/opt/logistica-preprod` : `COURIER_APK_URL=https://pub-….r2.dev/livreur/preprod`.
+6. Actions › « Applications mobiles » › Run workflow sur `main` (puis sur `production`) pour publier tout de suite.
+
+Passage à la clé fixe : les livreurs qui ont un APK de test le désinstallent une fois, puis installent celui de la
+page ; ensuite, chaque version s'installe par-dessus.
 
 ## Application de préproduction (Jibiat Livreur (préprod))
 
@@ -56,8 +101,8 @@ exécution que les autres.
 - Si le code change sur le serveur, l'application le redemande.
 - Comptes : ceux de la préproduction (données fictives `app:preprod-data` comprises).
 
-Le code de la préproduction est toujours celui de `main` : après une fusion, recompiler l'APK préprod (fait tout
-seul quand les écrans changent) et le réinstaller.
+Le code de la préproduction est toujours celui de `main` : chaque fusion recompile l'APK préprod, à réinstaller
+depuis `preprod.logisticadelivery.com/application-livreur` (ou depuis Actions).
 
 ## Compiler soi-même
 

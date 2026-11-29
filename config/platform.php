@@ -18,6 +18,12 @@ return [
     // Préproduction fermée au public : code d'accès demandé avant toute page (ignoré en production)
     'preprod_access_code' => (string) env('PREPROD_ACCESS_CODE', ''),
 
+    // Application Android des livreurs (page /application-livreur) : adresse publique du dossier où GitHub publie
+    // l'APK et version.json (Cloudflare R2), ex. https://pub-xxxx.r2.dev/livreur/production ; vide : pas encore publiée
+    'courier_apk_url' => rtrim((string) env('COURIER_APK_URL', ''), '/'),
+    // Commit installé (image Docker, deploy/update.sh) : l'APK proposé est celui de ce commit
+    'app_version' => (string) env('SENTRY_RELEASE', ''),
+
     // Moteurs de recherche : seule la production est indexée (ailleurs : en-tête noindex et robots.txt fermé)
     'indexable' => (bool) env('SEARCH_INDEXING', env('APP_ENV') === 'production'),
 
