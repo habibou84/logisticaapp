@@ -41,7 +41,7 @@ Pour chaque ligne, créer une fiche dans le coffre-fort (modèle en section 4).
 | **UptimeRobot** (ou Better Stack) | Alerte quand le site ne répond plus | Compte et contacts d'alerte. |
 | **Anthropic** (facultatif) | Lecture des commandes WhatsApp écrites librement | Compte et clé d'API. |
 | **FNE** (facturation électronique) | Saisie dans *Réglages* de l'application | Accès au portail FNE ; la clé elle-même est en base, chiffrée par `APP_KEY`. |
-| **Apple Developer / Google Play Console** | Applications mobiles (publiées au nom de Jibiat SARL) | Compte, 2FA, et plus tard les fichiers de signature (keystore Android + mot de passe, certificats iOS). **Un keystore Android perdu empêche toute mise à jour de l'application sur le Play Store.** |
+| **Apple Developer / Google Play Console** | Applications mobiles, publiées au nom de Logistica | Comptes au nom de Logistica (D-U-N-S demandé par Apple pour une entreprise), 2FA, et plus tard les fichiers de signature (keystore Android + mot de passe, certificats iOS). **Un keystore Android perdu empêche toute mise à jour de l'application sur le Play Store.** |
 | **Jibiat Marchand** | Application e-commerçant reliée par l'API publique | Accès d'administration de son côté ; les clés d'API se gèrent dans Logistica (*Réglages › API et webhooks*). |
 
 ### 2.2 Serveur
