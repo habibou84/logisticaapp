@@ -23,12 +23,10 @@ class DepartmentSettings
     public const DEFAULTS = [
         // Départements proposés pour les clients de distribution et de MAD
         'enabled' => true,
-        // Client qui a des départements : chaque course dit lequel l'envoie
+        // Client qui a des départements : chaque course dit d'où elle part (le siège ou un département)
         'required' => true,
         // Employés rattachés à des départements : ne voient et ne commandent que pour les leurs
         'staff_own_only' => true,
-        // Courrier interne : course vers un autre département du client
-        'internal_mail' => true,
         // « Demandé par » (nom de la personne du département)
         'requested_by' => 'optional',
         // Au ramassage : nom (et fonction) de la personne qui remet au livreur, sa signature
@@ -51,7 +49,7 @@ class DepartmentSettings
 
     /** Réglages que chaque client peut changer */
     public const CLIENT_KEYS = [
-        'required', 'staff_own_only', 'internal_mail', 'requested_by', 'handover_name', 'handover_signature',
+        'required', 'staff_own_only', 'requested_by', 'handover_name', 'handover_signature',
         'received_role', 'slips', 'invoice_mode', 'forfait_split', 'quota_alerts', 'quota_block', 'client_manages', 'head_approval',
     ];
 
@@ -93,7 +91,6 @@ class DepartmentSettings
             "{$prefix}.enabled" => $bool,
             "{$prefix}.required" => $bool,
             "{$prefix}.staff_own_only" => $bool,
-            "{$prefix}.internal_mail" => $bool,
             "{$prefix}.requested_by" => $level,
             "{$prefix}.handover_name" => $level,
             "{$prefix}.handover_signature" => $level,

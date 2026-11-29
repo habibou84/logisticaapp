@@ -67,6 +67,7 @@ class StoreOrderRequest extends FormRequest
             // Départements du client : qui envoie, vers lequel (courrier interne), qui a demandé
             'department_id' => ['nullable', 'integer'],
             'to_department_id' => ['nullable', 'integer'],
+            'from_headquarters' => ['nullable', 'boolean'],
             'to_headquarters' => ['nullable', 'boolean'],
             'requested_by' => ['nullable', 'string', 'max:120'],
             // Destination choisie dans l'annuaire (remplit ce qui manque)

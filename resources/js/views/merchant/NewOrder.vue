@@ -47,30 +47,50 @@
 
     <!-- Le reste de la course une fois l'activité connue -->
     <template v-if="form.activity">
-      <!-- Client à départements : qui envoie, et vers qui (personne extérieure ou autre département) -->
-      <section v-if="billed && departments.all.value.length" id="step-department" class="m-card p-4 space-y-4" aria-labelledby="step-dep">
-        <h2 id="step-dep" class="m-step"><ColorIcon name="departement" :size="34" />Le département</h2>
-        <div v-if="departments.senders.value.length > 1 || !departments.settings.value.required">
-          <p class="m-label">Qui envoie ? <span v-if="departments.settings.value.required" class="text-red-600">*</span></p>
-          <ChoiceChips v-model="form.department_id" :options="senderChoices" :columns="senderChoices.length > 3 ? 1 : 2" label="Département qui envoie" />
-        </div>
-        <p v-else-if="sender" class="text-sm"><Icone nom="entreprise" taille="petite" class="inline align-[-0.15em]" /> <strong>{{ sender.label }}</strong><span v-if="sender.usage?.quota" class="text-slate-600"> · {{ sender.usage.used }}/{{ sender.usage.quota }} envois ce mois</span></p>
-        <p v-if="sender?.usage?.quota && sender.usage.percent >= 80" :class="['rounded-xl px-3 py-2 text-sm', sender.usage.percent >= 100 ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900']">
-          Quota du mois {{ sender.usage.percent >= 100 ? 'atteint' : `utilisé à ${sender.usage.percent} %` }} : {{ sender.usage.used }} envois sur {{ sender.usage.quota }}.
-        </p>
-        <div v-if="departments.settings.value.requested_by !== 'off'">
-          <label class="m-label" for="requested-by">Demandé par <span v-if="departments.settings.value.requested_by === 'required'" class="text-red-600">*</span><span v-else class="font-normal text-slate-600">(facultatif)</span></label>
-          <input id="requested-by" v-model="form.requested_by" class="m-input" maxlength="120" autocomplete="jibiat-off" placeholder="Nom de la personne">
-        </div>
-        <div v-if="departments.settings.value.internal_mail">
-          <p class="m-label">Pour qui ?</p>
-          <ChoiceChips v-model="internal" :options="[{ value: false, label: 'Une personne extérieure', icon: 'client' }, { value: true, label: departments.all.value.length > 1 ? 'Le siège ou un département' : 'Le siège', icon: 'entreprise', description: 'courrier interne' }]" :columns="2" label="Destinataire" />
-          <div v-if="internal" class="mt-3">
-            <ChoiceChips v-model="target" :options="targetChoices" :columns="1" label="Livrer à" />
-            <p v-if="form.to_headquarters && !form.department_id" class="mt-2 text-sm text-amber-800">Choisissez le département qui envoie.</p>
+      <!-- Client à départements : point de départ (le siège ou un département), puis destination extérieure ou interne -->
+      <template v-if="hasDepartments">
+        <section id="step-department" class="m-card p-4 space-y-4" aria-labelledby="step-dep">
+          <h2 id="step-dep" class="m-step"><ColorIcon name="departement" :size="34" />Point de départ</h2>
+          <div v-if="senderChoices.length > 1">
+            <p class="m-label">D'où part la course ? <span v-if="departments.settings.value.required" class="text-red-600">*</span></p>
+            <ChoiceChips v-model="senderValue" :options="senderChoices" :columns="senderChoices.length > 3 ? 1 : 2" label="Point de départ" />
           </div>
-        </div>
-      </section>
+          <p v-else-if="sender" class="text-sm"><Icone nom="entreprise" taille="petite" class="inline align-[-0.15em]" /> <strong>{{ sender.label }}</strong></p>
+          <div v-if="startInfo" class="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700">
+            <p><Icone nom="adresse" taille="petite" class="inline align-[-0.15em]" /> {{ startInfo.address || 'Adresse non renseignée' }}<span v-if="startInfo.landmark" class="text-slate-600"> · {{ startInfo.landmark }}</span></p>
+            <p v-if="startInfo.contact || startInfo.phone" class="mt-0.5"><Icone nom="client" taille="petite" class="inline align-[-0.15em]" /> {{ startInfo.contact }}<span v-if="startInfo.phone" class="text-slate-600"> · {{ startInfo.phone }}</span></p>
+          </div>
+          <p v-if="sender?.usage?.quota && sender.usage.percent >= 80" :class="['rounded-xl px-3 py-2 text-sm', sender.usage.percent >= 100 ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900']">
+            Quota du mois {{ sender.usage.percent >= 100 ? 'atteint' : `utilisé à ${sender.usage.percent} %` }} : {{ sender.usage.used }} envois sur {{ sender.usage.quota }}.
+          </p>
+          <div v-if="departments.settings.value.requested_by !== 'off'">
+            <label class="m-label" for="requested-by">Demandé par <span v-if="departments.settings.value.requested_by === 'required'" class="text-red-600">*</span><span v-else class="font-normal text-slate-600">(facultatif)</span></label>
+            <input id="requested-by" v-model="form.requested_by" class="m-input" maxlength="120" autocomplete="jibiat-off" placeholder="Nom de la personne">
+          </div>
+        </section>
+
+        <section id="step-destination" class="m-card p-4 space-y-4" aria-labelledby="step-dest">
+          <h2 id="step-dest" class="m-step"><ColorIcon name="route" :size="34" />Destination</h2>
+          <ChoiceChips v-model="internal" :options="[{ value: false, label: 'Adresse extérieure', icon: 'client', description: 'annuaire, client, partenaire…' }, { value: true, label: 'Adresse interne', icon: 'entreprise', description: internalHint }]" :columns="2" label="Destination" />
+          <template v-if="internal">
+            <ChoiceChips v-if="targetChoices.length" v-model="target" :options="targetChoices" :columns="1" label="Livrer à" />
+            <p v-else class="text-sm text-slate-600">Aucune autre adresse interne : ajoutez un département, ou partez d'un département pour livrer au siège.</p>
+            <template v-if="targetInfo">
+              <p class="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700"><Icone nom="adresse" taille="petite" class="inline align-[-0.15em]" /> {{ targetInfo.address || 'Adresse non renseignée' }}<span v-if="targetInfo.landmark" class="text-slate-600"> · {{ targetInfo.landmark }}</span></p>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label class="m-label" for="internal-contact">Personne contact</label>
+                  <input id="internal-contact" v-model="form.recipient_name" class="m-input" maxlength="255" autocomplete="jibiat-off" placeholder="Nom de la personne qui reçoit">
+                </div>
+                <div>
+                  <label class="m-label" for="internal-phone">Son téléphone</label>
+                  <input id="internal-phone" v-model="form.recipient_phone" class="m-input" inputmode="tel" autocomplete="jibiat-off" placeholder="07 00 00 00 00">
+                </div>
+              </div>
+            </template>
+          </template>
+        </section>
+      </template>
 
       <PasteMessage v-if="!internal" mobile :start-open="route.query.coller === '1'" @parsed="applyParsed" />
 
@@ -345,6 +365,7 @@ import PasteMessage from '../../components/PasteMessage.vue'
 import CommuneQuartier from '../../components/CommuneQuartier.vue'
 import { keyboardOpen } from '../../composables/useKeyboard'
 import { useDepartments } from '../../composables/useDepartments'
+import { pointInfo } from '../../utils/departments'
 import DestinationSearch from '../../components/destinations/DestinationSearch.vue'
 import { applyDestination, clearDestination, usesDirectory } from '../../utils/destinations'
 import { longDay, useDeliveryDate } from '../../composables/useDeliveryDate'
@@ -392,6 +413,7 @@ const blank = () => ({
   pli_kind: null,
   // Départements : qui envoie, vers lequel (courrier interne), qui a demandé
   department_id: null,
+  from_headquarters: null,
   to_department_id: null,
   to_headquarters: null,
   requested_by: '',
@@ -430,25 +452,44 @@ const departments = useDepartments(computed(() => auth.user?.merchant_id), { min
 const hasDepartments = computed(() => billed.value && departments.all.value.length > 0)
 const internal = ref(false)
 const quotaHint = (d) => (d.usage?.quota ? `${d.usage.used}/${d.usage.quota} ce mois` : (d.location || ''))
+// Qui envoie : le siège (sauf pour un employé limité à ses départements) ou un département
 const senderChoices = computed(() => [
-  ...(departments.settings.value.required ? [] : [{ value: null, label: 'Le siège', icon: 'entreprise', description: 'aucun département' }]),
+  ...(departments.scope.value ? [] : [{ value: 'hq', label: 'Le siège', icon: 'entreprise', description: 'aucun département' }]),
   ...departments.senders.value.map((d) => ({ value: d.id, label: d.label, icon: 'entreprise', description: quotaHint(d) })),
 ])
+// Destination interne : le siège (si la course part d'un département) et les autres départements
 const targetChoices = computed(() => [
-  { value: 'hq', label: 'Le siège', icon: 'entreprise', description: 'adresse et contact du compte' },
+  ...(form.from_headquarters ? [] : [{ value: 'hq', label: 'Le siège', icon: 'entreprise', description: departments.headquarters.value?.address || '' }]),
   ...departments.all.value.filter((d) => d.id !== form.department_id)
     .map((d) => ({ value: d.id, label: d.label, icon: 'entreprise', description: d.location || d.manager_name || '' })),
 ])
-// Livrer à : le siège du client ou un autre département
+const internalHint = computed(() => (departments.all.value.length > 1 || !form.from_headquarters ? 'le siège ou un département' : 'un département'))
 const target = computed({
   get: () => (form.to_headquarters ? 'hq' : form.to_department_id),
   set: (v) => Object.assign(form, { to_headquarters: v === 'hq' ? true : null, to_department_id: v === 'hq' ? null : v }),
 })
+// Point de départ : le siège ('hq') ou un département
+const senderValue = computed({
+  get: () => (form.from_headquarters ? 'hq' : form.department_id),
+  set: (v) => Object.assign(form, { from_headquarters: v === 'hq' ? true : null, department_id: v === 'hq' ? null : v }),
+})
 const sender = computed(() => departments.all.value.find((d) => d.id === form.department_id))
-// Un seul département possible et obligatoire (ou l'employé n'en a qu'un) : choisi d'office ; sinon on peut envoyer depuis le siège
+const startInfo = computed(() => pointInfo(senderValue.value, departments.all.value, departments.headquarters.value))
+const targetInfo = computed(() => pointInfo(target.value, departments.all.value, departments.headquarters.value))
+// Employé rattaché à un seul département : il part de celui-ci ; sinon le siège ou un département, au choix
 watch(() => departments.senders.value, (list) => {
-  if (list.length === 1 && !form.department_id && (departments.settings.value.required || departments.scope.value)) form.department_id = list[0].id
+  if (list.length === 1 && !form.department_id && departments.scope.value) form.department_id = list[0].id
 }, { immediate: true })
+// La destination ne peut pas être le point de départ
+watch(senderValue, (v) => {
+  if (v !== null && v === target.value) target.value = null
+})
+// Destination interne choisie : contact et téléphone proposés (modifiables) ; retour à l'extérieur : on vide
+watch(target, (v) => {
+  const info = pointInfo(v, departments.all.value, departments.headquarters.value)
+  form.recipient_name = info?.contact || ''
+  form.recipient_phone = info?.phone || ''
+})
 watch(internal, (v) => { if (!v) Object.assign(form, { to_department_id: null, to_headquarters: null }) })
 // Types d'envoi remis ensemble (chèque, pli, colis) : le premier donne le type de la course ;
 // distribution, une course par type ; MAD, une seule course
@@ -702,10 +743,9 @@ function validate() {
   const first = [
     // Distribution, MAD sans formule en cours : la course ne peut pas être facturée
     [billed.value && !plan.value, 'step-shipment', `Aucune formule ${activityLabel(form.activity)} en cours : contactez l'agence pour l'ouvrir.`],
-    [hasDepartments.value && departments.settings.value.required && !form.department_id, 'step-department', 'Choisissez le département qui envoie la course.'],
+    [hasDepartments.value && departments.settings.value.required && !form.department_id && !form.from_headquarters, 'step-department', 'Choisissez d\'où part la course : le siège ou un département.'],
     [hasDepartments.value && departments.settings.value.requested_by === 'required' && !form.requested_by?.trim(), 'step-department', 'Indiquez qui demande la course.'],
-    [internal.value && !form.to_department_id && !form.to_headquarters, 'step-department', 'Choisissez à qui livrer : le siège ou un département.'],
-    [!!form.to_headquarters && !form.department_id, 'step-department', 'Choisissez le département qui envoie au siège.'],
+    [internal.value && !form.to_department_id && !form.to_headquarters, 'step-destination', 'Choisissez l\'adresse interne : le siège ou un département.'],
     [missing.phone, 'phone', 'Indiquez le numéro de téléphone du destinataire.'],
     [missing.zone, 'zone-field', 'Choisissez la commune ou le quartier de livraison.'],
     [source.value && !pickedItems.value.length, 'amount', 'Choisissez les articles à prendre à l\'entrepôt.'],
@@ -762,7 +802,7 @@ async function submit() {
 
 function reset() {
   // Activité gardée d'une course à l'autre
-  Object.assign(form, { ...blank(), activity: form.activity, billing_plan_id: form.billing_plan_id, department_id: form.department_id, requested_by: form.requested_by })
+  Object.assign(form, { ...blank(), activity: form.activity, billing_plan_id: form.billing_plan_id, department_id: form.department_id, from_headquarters: form.from_headquarters, requested_by: form.requested_by })
   // Types d'envoi gardés : la course suivante reprend le même envoi
   form.shipment_type = shipmentContents.value[0]?.type ?? null
   form.shipment_quantity = shipmentContents.value[0]?.quantity ?? 1

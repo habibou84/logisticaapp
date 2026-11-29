@@ -7,6 +7,8 @@ export function useDepartments(merchantId, { mine = false } = {}) {
   const all = ref([])
   const settings = ref({})
   const scope = ref(null)
+  // Le siège : adresse et contact du client
+  const headquarters = ref(null)
   const loaded = ref(false)
 
   async function load() {
@@ -18,6 +20,7 @@ export function useDepartments(merchantId, { mine = false } = {}) {
       all.value = data.enabled ? data.data.filter((d) => d.active) : []
       settings.value = data.settings || {}
       scope.value = data.mine
+      headquarters.value = data.headquarters || null
     } catch {
       all.value = []
     } finally {
@@ -28,5 +31,5 @@ export function useDepartments(merchantId, { mine = false } = {}) {
 
   // Départements pour lesquels ce compte peut commander
   const senders = computed(() => (scope.value ? all.value.filter((d) => scope.value.includes(d.id)) : all.value))
-  return { all, senders, settings, scope, loaded, load }
+  return { all, senders, settings, scope, headquarters, loaded, load }
 }

@@ -35,8 +35,11 @@
         </p>
       </section>
 
-      <!-- Client à départements (distribution, MAD) : qui envoie, vers qui -->
-      <DepartmentFields v-if="billed && departments.all.value.length" :form="form" :all="departments.all.value" :senders="departments.senders.value" :settings="departments.settings.value" :errors="errors" />
+      <!-- Client à départements (distribution, MAD) : point de départ, destination extérieure ou interne -->
+      <DepartmentFields
+        v-if="hasDepartments" v-model:internal="internal" :form="form" :all="departments.all.value" :senders="departments.senders.value"
+        :settings="departments.settings.value" :scope="departments.scope.value" :headquarters="departments.headquarters.value" :errors="errors"
+      />
 
       <PasteMessage v-if="!internalMail" :merchant-id="merchantId" @parsed="applyParsed" />
 
@@ -84,7 +87,6 @@
           </span>
         </div>
       </section>
-      <p v-else class="card p-5 text-sm text-texte-secondaire">Courrier interne : la course va {{ form.to_headquarters ? 'au siège, à l\'adresse et au contact du client.' : 'à l\'adresse et au responsable du département destinataire.' }}</p>
 
       <!-- 2. Où livrer -->
       <section v-if="!internalMail" class="card space-y-4 p-5">
@@ -450,6 +452,7 @@ const form = reactive({
   declared_value: null,
   // Départements du client : qui envoie, vers lequel (courrier interne), qui a demandé
   department_id: null,
+  from_headquarters: null,
   to_department_id: null,
   to_headquarters: null,
   requested_by: '',
@@ -557,8 +560,10 @@ function pickDestination(d) {
   applyDestination(form, d)
 }
 watch(directory, (v) => { if (!v && destination.value) { destination.value = null; form.destination_id = null } })
-// Courrier interne : vers un autre département ou vers le siège
-const internalMail = computed(() => !!form.to_department_id || !!form.to_headquarters)
+// Destination interne (le siège ou un département) : ni annuaire ni adresse à saisir
+const internal = ref(false)
+const hasDepartments = computed(() => billed.value && departments.all.value.length > 0)
+const internalMail = computed(() => hasDepartments.value && internal.value)
 const departments = useDepartments(computed(() => (isMerchant.value ? auth.user.merchant_id : form.merchant_id)), { mine: isMerchant.value })
 const client = computed(() => (isMerchant.value ? auth.user?.merchant : merchants.value.find((m) => m.id === form.merchant_id)) || null)
 const activityChoices = computed(() => {
@@ -681,6 +686,9 @@ onMounted(async () => {
 
 watch(() => form.merchant_id, () => {
   items.value = []
+  // Autre client : point de départ et destination interne à rechoisir
+  Object.assign(form, { department_id: null, from_headquarters: null, to_department_id: null, to_headquarters: null })
+  internal.value = false
   loadProducts()
   checkDuplicates()
 })
@@ -766,7 +774,8 @@ function pickRecipient(r) {
 // Après « Enregistrer et nouvelle » : formulaire vidé, client gardé
 const blank = { ...form }
 function reset() {
-  Object.assign(form, { ...blank, merchant_id: form.merchant_id, activity: form.activity, billing_plan_id: form.billing_plan_id, shipment_type: form.shipment_type, delivery_delay: form.delivery_delay, department_id: form.department_id, requested_by: form.requested_by, destination_id: null, fee_payer: billingPlan.value ? 'merchant' : null })
+  Object.assign(form, { ...blank, merchant_id: form.merchant_id, activity: form.activity, billing_plan_id: form.billing_plan_id, shipment_type: form.shipment_type, delivery_delay: form.delivery_delay, department_id: form.department_id, from_headquarters: form.from_headquarters, requested_by: form.requested_by, destination_id: null, fee_payer: billingPlan.value ? 'merchant' : null })
+  internal.value = false
   form.shipment_quantity = shipmentContents.value[0]?.quantity ?? 1
   items.value = []
   destination.value = null
