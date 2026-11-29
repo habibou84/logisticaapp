@@ -1,6 +1,7 @@
 <template>
   <!-- Activité des livreurs en un écran : les livreurs (liste ou carte) à gauche, ce qui demande l'attention à droite -->
-  <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(20rem,1fr)]">
+  <!-- Deux colonnes dès 1360 px : en dessous, « À surveiller » passe sous la liste (la liste garde toutes ses colonnes) -->
+  <div class="grid items-start gap-5 min-[1360px]:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
     <div class="min-w-0 space-y-3">
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="flex-1 text-lg font-bold">Les livreurs</h2>

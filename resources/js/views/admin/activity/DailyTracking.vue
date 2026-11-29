@@ -128,8 +128,8 @@
         <table v-else class="stack-table w-full text-sm">
           <thead class="bg-slate-50 text-left text-xs uppercase text-slate-600">
             <tr>
-              <th class="min-w-[14rem] p-2">Livreur</th>
-              <th class="min-w-[9rem] p-2">Livraisons</th>
+              <th :class="['p-2', stacked ? 'min-w-[11rem]' : 'min-w-[14rem]']">Livreur</th>
+              <th :class="['p-2', stacked ? 'min-w-[7rem]' : 'min-w-[9rem]']">Livraisons</th>
               <th class="p-2">Ramassages</th>
               <th v-if="!isFuture" class="p-2 text-right">Échecs</th>
               <th v-if="isToday" class="p-2 text-right">En main</th>
@@ -178,7 +178,8 @@
                 <template v-else-if="!c.remaining && c.estimated_end"><span class="text-emerald-700"><Icone nom="valider" taille="petite" class="inline" /> {{ time(c.estimated_end) }}</span></template>
                 <template v-else>—</template>
               </td>
-              <td class="whitespace-nowrap p-2 text-right" @click.stop>
+              <!-- Écran d'ensemble (colonne plus étroite) : « Faire le point » passe sous les boutons -->
+              <td :class="['p-2 text-right', stacked ? 'w-24' : 'whitespace-nowrap']" @click.stop>
                 <a v-if="c.phone" :href="telLink(c.phone)" class="inline-grid h-8 w-8 place-items-center rounded-lg border border-slate-300 hover:bg-slate-100" :title="`Appeler ${c.name}`" :aria-label="`Appeler ${c.name}`"><Icone nom="appeler" taille="petite" /></a>
                 <RouterLink :to="{ path: '/admin/activite/carte', query: { livreur: c.id, date: day } }" class="ml-1 inline-grid h-8 w-8 place-items-center rounded-lg border border-slate-300 hover:bg-slate-100" :title="`${c.name} sur la carte`" :aria-label="`${c.name} sur la carte`"><Icone nom="carte" taille="petite" /></RouterLink>
                 <RouterLink v-if="isToday && !c.remaining && (c.cash_in_hand > 0 || c.parcels_in_hand > 0) && auth.can('finance.manage')" :to="{ path: '/admin/caisse', query: { verser: c.id } }" class="ml-1 text-xs font-semibold text-emerald-700 hover:underline">Faire le point</RouterLink>
@@ -310,7 +311,7 @@ import SearchSelect from '../../../components/SearchSelect.vue'
 import { useActivityFilterStore } from '../../../stores/activityFilter'
 
 // stacked : écran d'ensemble (Activité des livreurs) : le détail d'un livreur s'ouvre sous la liste
-defineProps({ embedded: { type: Boolean, default: false }, stacked: { type: Boolean, default: false } })
+const props = defineProps({ embedded: { type: Boolean, default: false }, stacked: { type: Boolean, default: false } })
 
 const auth = useAuthStore()
 const toasts = useToastStore()
@@ -495,9 +496,9 @@ async function select(c) {
   selected.value = c
   consigne.open = false
   await loadMissions(c)
-  // Téléphone : le détail est sous la liste
+  // Téléphone ou écran d'ensemble : le détail est sous la liste
   await nextTick()
-  if (window.innerWidth < 1280) detailEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  if (props.stacked || window.innerWidth < 1280) detailEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 function unselect() {
