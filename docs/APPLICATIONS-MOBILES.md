@@ -52,13 +52,14 @@ avec l'APK préprod.
 
 Fonctionnement :
 1. À chaque commit de `production` (et de `main` pour la préprod), GitHub compile l'APK livreur, le signe avec la
-   **clé fixe** (chaque version s'installe par-dessus la précédente, numéro de version croissant `1.<n>`) et le
-   dépose dans un dossier public Cloudflare R2 : `livreur/production/` ou `livreur/preprod/`, avec
-   `version.json` (dernière version) et `commits/<commit>.json`.
-2. Le site lit le fichier du commit qu'il fait tourner : la production, installée la nuit, ne propose le nouvel
-   APK qu'une fois le nouveau code installé (sinon : la dernière version publiée).
-3. Sans clé ni secrets R2, rien n'est publié (APK de test seulement dans Actions) et la page affiche « Bientôt
-   disponible ».
+   **clé fixe** (chaque version s'installe par-dessus la précédente, numéro de version croissant `1.<n>`) et
+   **l'envoie au site** correspondant (`POST /api/internal/courier-app`, clé d'envoi `COURIER_APK_UPLOAD_TOKEN`).
+2. Le site le range dans `storage/app/private/courier-app` (sauvegardé chaque nuit avec les autres fichiers ;
+   les 5 dernières versions sont gardées) et le sert lui-même : lien à l'adresse du site, rien chez un tiers.
+3. Le site propose l'APK du commit qu'il fait tourner : la production, installée la nuit, ne propose le nouvel APK
+   qu'une fois le nouveau code installé (commit sans APK : la version la plus récente).
+4. Sans clé de signature ni clé d'envoi, rien n'est envoyé (APK de test seulement dans Actions) et la page affiche
+   « Bientôt disponible ».
 
 ### Mise en place (une fois)
 
@@ -72,17 +73,13 @@ Secrets GitHub (Settings › Secrets and variables › Actions) : `ANDROID_KEYST
 `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`jibiat`), `ANDROID_KEY_PASSWORD`. Copie du `.jks` et des mots
 de passe dans un coffre (gestionnaire de mots de passe), hors du serveur.
 
-**Cloudflare R2** :
-1. R2 › Create bucket : `logistica-apk` (séparé de celui des sauvegardes).
-2. Dans le bucket : Settings › Public access › **R2.dev subdomain** : Allow (ou un domaine à vous, ex.
-   `apk.logisticadelivery.com`). Noter l'adresse publique (`https://pub-….r2.dev`).
-3. R2 › Manage API tokens › Create API token : **Object Read & Write**, limité au bucket `logistica-apk`.
-4. Secrets GitHub : `R2_ACCOUNT_ID` (identifiant du compte Cloudflare), `R2_APK_BUCKET` (`logistica-apk`),
-   `R2_APK_ACCESS_KEY_ID`, `R2_APK_SECRET_ACCESS_KEY`.
-5. Dans le `.env` de chaque installation, puis `deploy/update.sh` (ou attendre la prochaine mise à jour) :
-   `/opt/logistica` : `COURIER_APK_URL=https://pub-….r2.dev/livreur/production` ;
-   `/opt/logistica-preprod` : `COURIER_APK_URL=https://pub-….r2.dev/livreur/preprod`.
-6. Actions › « Applications mobiles » › Run workflow sur `main` (puis sur `production`) pour publier tout de suite.
+**Clé d'envoi** : une longue valeur au hasard (`openssl rand -hex 32`), la même à trois endroits :
+1. secret GitHub `COURIER_APK_UPLOAD_TOKEN` ;
+2. `COURIER_APK_UPLOAD_TOKEN=…` dans `/opt/logistica/.env` et dans `/opt/logistica-preprod/.env`, puis
+   `deploy/update.sh` dans chaque dossier (ou attendre la prochaine mise à jour).
+
+Ensuite : Actions › « Applications mobiles » › Run workflow sur `main` (puis sur `production`) pour envoyer l'APK
+tout de suite.
 
 Passage à la clé fixe : les livreurs qui ont un APK de test le désinstallent une fois, puis installent celui de la
 page ; ensuite, chaque version s'installe par-dessus.

@@ -32,7 +32,8 @@ class PreprodGate
         // Fichiers publics des applications installables : le navigateur télécharge le manifeste et les
         // icônes sans cookie, la page du code rendrait l'application impossible à installer
         // Reprise de l'ancienne application : envoyée par son serveur, protégée par la clé de reprise
-        if ($code === '' || app()->isProduction() || $request->is('up', 'api/webhooks/*', 'api/legacy-import', ...self::APP_FILES)) {
+        // APK livreur : envoyé par GitHub, protégé par la clé d'envoi
+        if ($code === '' || app()->isProduction() || $request->is('up', 'api/webhooks/*', 'api/legacy-import', 'api/internal/courier-app', ...self::APP_FILES)) {
             return $next($request);
         }
 

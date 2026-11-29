@@ -2,8 +2,8 @@ name: Applications mobiles
 
 # APK Android de Jibiat Livreur, Jibiat Livreur (préprod) (reliée à la préproduction, code d'accès demandé au
 # premier lancement) et Jibiat E-commerçant. Toujours dans l'onglet Actions (section « Artifacts »).
-# Application livreur signée avec la clé fixe (secrets ANDROID_*) et publiée sur la page /application-livreur
-# (dossier public Cloudflare R2, secrets R2_*) : la préprod depuis main, la production depuis production.
+# Application livreur signée avec la clé fixe (secrets ANDROID_*) et envoyée au site, page /application-livreur
+# (secret COURIER_APK_UPLOAD_TOKEN) : la préprod depuis main, la production depuis production.
 on:
   workflow_dispatch:
   # Chaque commit de main et de production a son APK : le serveur propose celui de la version qu'il fait tourner
@@ -30,9 +30,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: livreur, app: livreur, script: 'mobile:livreur', gradle: '', instance: production, branch: production }
-          - { name: livreur-preprod, app: livreur, script: 'mobile:livreur:preprod', gradle: '-Ppreprod', instance: preprod, branch: main }
-          - { name: ecommercant, app: ecommercant, script: 'mobile:ecommercant', gradle: '', instance: '', branch: '' }
+          - { name: livreur, app: livreur, script: 'mobile:livreur', gradle: '', site: 'https://app.logisticadelivery.com', branch: production }
+          - { name: livreur-preprod, app: livreur, script: 'mobile:livreur:preprod', gradle: '-Ppreprod', site: 'https://preprod.logisticadelivery.com', branch: main }
+          - { name: ecommercant, app: ecommercant, script: 'mobile:ecommercant', gradle: '', site: '', branch: '' }
     env:
       APP_VERSION_CODE: ${{ github.run_number }}
       # Application livreur signée seulement si la clé est dans les secrets (jamais pour une PR venue d'ailleurs)
@@ -78,39 +78,22 @@ jobs:
           name: jibiat-${{ matrix.name }}-apk
           path: ${{ env.APK_PATH }}
           retention-days: 30
-      # Page /application-livreur : APK signé de la branche installée par le serveur (production ou main)
-      - name: Publication sur la page de téléchargement
+      # Page /application-livreur : APK signé envoyé au site qui correspond à la branche (production ou préproduction)
+      - name: Envoi au site (page de téléchargement)
         if: >-
-          env.SIGNED == 'true' && github.event_name != 'pull_request' && matrix.instance != ''
+          env.SIGNED == 'true' && github.event_name != 'pull_request' && matrix.site != ''
           && github.ref == format('refs/heads/{0}', matrix.branch)
         env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_APK_BUCKET: ${{ secrets.R2_APK_BUCKET }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_APK_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_APK_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
-          AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
-          AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+          UPLOAD_TOKEN: ${{ secrets.COURIER_APK_UPLOAD_TOKEN }}
         run: |
-          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_APK_BUCKET" ] || [ -z "$AWS_ACCESS_KEY_ID" ]; then
-            echo "::warning::Secrets R2_* absents : APK non publié (voir docs/APPLICATIONS-MOBILES.md)"
+          if [ -z "$UPLOAD_TOKEN" ]; then
+            echo "::warning::Secret COURIER_APK_UPLOAD_TOKEN absent : APK non envoyé (voir docs/APPLICATIONS-MOBILES.md)"
             exit 0
           fi
-          dest="s3://$R2_APK_BUCKET/livreur/${{ matrix.instance }}"
-          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
-          name="jibiat-livreur-1.$APP_VERSION_CODE.apk"
-          # Fichier nommé d'après sa version : jamais d'ancienne copie en cache
-          aws s3 cp "$APK_PATH" "$dest/$name" --endpoint-url "$endpoint" \
-            --content-type application/vnd.android.package-archive --cache-control "public, max-age=31536000, immutable"
-          jq -n --argjson code "$APP_VERSION_CODE" --arg name "1.$APP_VERSION_CODE" --arg apk "$name" \
-            --arg sha "$GITHUB_SHA" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            '{version_code: $code, version_name: $name, apk: $apk, commit: $sha, published_at: $at}' > version.json
-          # Par commit (abrégé de 7 à 12 caractères, comme APP_VERSION) : la production n'installe la version que
-          # la nuit, elle continue d'ici là à proposer l'APK de son propre code
-          for n in 7 8 9 10 11 12; do
-            aws s3 cp version.json "$dest/commits/${GITHUB_SHA:0:$n}.json" --endpoint-url "$endpoint" \
-              --content-type application/json --cache-control "public, max-age=31536000, immutable" --only-show-errors
-          done
-          aws s3 cp version.json "$dest/version.json" --endpoint-url "$endpoint" \
-            --content-type application/json --cache-control "no-cache"
-          echo "Publié : livreur/${{ matrix.instance }}/$name"
+          # Le site peut être en pleine mise à jour (préproduction : installée juste après la fusion) : on réessaie
+          curl --fail-with-body -sS --retry 6 --retry-delay 30 --retry-all-errors --max-time 300 \
+            -H "Authorization: Bearer $UPLOAD_TOKEN" -H "Accept: application/json" \
+            -F "apk=@$APK_PATH" -F "version_code=$APP_VERSION_CODE" -F "version_name=1.$APP_VERSION_CODE" \
+            -F "commit=$GITHUB_SHA" "${{ matrix.site }}/api/internal/courier-app"
+          echo
+          echo "Envoyé : version 1.$APP_VERSION_CODE à ${{ matrix.site }}"
