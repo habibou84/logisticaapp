@@ -102,6 +102,8 @@ class OrderFollowUps
             'department_id', 'to_department_id', 'requested_by', 'destination_id', 'fee_payer',
         ]))->map(fn ($v) => $v instanceof \BackedEnum ? $v->value : $v)->filter(fn ($v) => $v !== null)->all();
         $data['items_amount'] = (int) $order->items_amount;
+        // Partie du siège : elle en repart
+        $data['from_headquarters'] = $order->department_id === null;
         $data['delivery_scheduled_date'] = $date;
         $data['merchant_note'] = trim(($note ? "{$note} · " : '')."Reconduite de {$order->tracking_code}");
 

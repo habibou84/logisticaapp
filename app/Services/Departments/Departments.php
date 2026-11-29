@@ -143,7 +143,7 @@ class Departments
     {
         $departments = $activity === Activity::Ecommerce ? collect() : $this->of($merchant);
         if ($departments->isEmpty()) {
-            unset($data['department_id'], $data['to_department_id'], $data['to_headquarters']);
+            unset($data['department_id'], $data['from_headquarters'], $data['to_department_id'], $data['to_headquarters']);
 
             return $data;
         }
@@ -152,7 +152,8 @@ class Departments
         $allowed = $scope === null ? $departments : $departments->whereIn('id', $scope)->values();
 
         $id = $data['department_id'] ?? null;
-        if (($id === null || $id === '') && $allowed->count() === 1 && ($settings['required'] || $scope !== null)) {
+        // Employé rattaché à un seul département : il part de celui-ci (les autres choisissent : le siège ou un département)
+        if (($id === null || $id === '') && $allowed->count() === 1 && $scope !== null) {
             $id = $allowed->first()->id;
         }
         $department = $id !== null && $id !== '' ? $allowed->firstWhere('id', (int) $id) : null;
@@ -161,9 +162,14 @@ class Departments
                 ? 'Vous ne pouvez commander que pour votre département.'
                 : 'Ce département n\'existe pas ou n\'est plus actif.', 'department_id');
         }
-        if ($department === null && ($settings['required'] || $scope !== null)) {
-            throw new BusinessRuleException('Choisissez le département qui envoie la course.', 'department_id');
+        // Point de départ obligatoire : un département, ou le siège (pas pour un employé limité à ses départements)
+        $fromHeadquarters = $department === null && $scope === null && filter_var($data['from_headquarters'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if ($department === null && ! $fromHeadquarters && ($settings['required'] || $scope !== null)) {
+            throw new BusinessRuleException($scope === null
+                ? 'Choisissez d\'où part la course : le siège ou un département.'
+                : 'Choisissez le département qui envoie la course.', 'department_id');
         }
+        unset($data['from_headquarters']);
         $data['department_id'] = $department?->id;
 
         if ($settings['requested_by'] === 'off') {
@@ -187,16 +193,10 @@ class Departments
         // Courrier interne : vers un autre département du client, ou vers le siège
         $to = $data['to_department_id'] ?? null;
         $toHeadquarters = ($to === null || $to === '') && filter_var($data['to_headquarters'] ?? false, FILTER_VALIDATE_BOOLEAN);
-        if ($toHeadquarters && ! $settings['internal_mail']) {
-            throw new BusinessRuleException('Le courrier interne n\'est pas ouvert pour ce client.', 'to_department_id');
-        }
         if ($toHeadquarters && $department === null) {
-            throw new BusinessRuleException('Choisissez le département qui envoie au siège.', 'department_id');
+            throw new BusinessRuleException('La course part déjà du siège : choisissez un département comme destination.', 'to_department_id');
         }
         if ($to !== null && $to !== '') {
-            if (! $settings['internal_mail']) {
-                throw new BusinessRuleException('Le courrier interne n\'est pas ouvert pour ce client.', 'to_department_id');
-            }
             $target = $departments->firstWhere('id', (int) $to)
                 ?? throw new BusinessRuleException('Ce département destinataire n\'existe pas ou n\'est plus actif.', 'to_department_id');
             if ($department && $target->id === $department->id) {

@@ -58,6 +58,8 @@ class DepartmentController extends Controller
             'overrides' => $staff ? DepartmentSettings::clean((array) ($merchant->department_settings ?? []), DepartmentSettings::CLIENT_KEYS) : null,
             'defaults' => $staff ? $this->settings->company($merchant->company) : null,
             'enabled' => $this->settings->company($merchant->company)['enabled'],
+            // Le siège : point de départ ou destination interne (adresse et contact du client)
+            'headquarters' => $this->headquarters($merchant),
             'can_manage' => $manage,
             // Départements pour lesquels ce compte commande (null : tous)
             'mine' => $this->departments->scopeFor($user),
@@ -69,6 +71,20 @@ class DepartmentController extends Controller
                     ...$this->memberships($u),
                 ]) : [],
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function headquarters(Merchant $merchant): array
+    {
+        return [
+            'name' => $merchant->business_name,
+            'contact_name' => $merchant->contact_name,
+            'phone' => $merchant->phone,
+            'zone_id' => $merchant->pickup_zone_id,
+            'zone_name' => $merchant->pickupZone?->name,
+            'address' => $merchant->pickup_address,
+            'landmark' => $merchant->pickup_landmark,
+        ];
     }
 
     public function store(Request $request, Merchant $merchant): JsonResponse

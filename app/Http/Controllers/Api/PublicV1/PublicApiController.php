@@ -58,8 +58,8 @@ class PublicApiController extends Controller
     }
 
     /**
-     * Départements du client (entreprises) : à indiquer sur une course avec department_id (qui envoie) ou
-     * to_department_id (courrier interne).
+     * Départements du client (entreprises) : à indiquer sur une course avec department_id (point de départ ;
+     * from_headquarters: true pour le siège) et to_department_id ou to_headquarters: true (adresse interne).
      */
     public function departments(Request $request): JsonResponse
     {

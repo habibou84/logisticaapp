@@ -156,7 +156,7 @@ class DepartmentTest extends TestCase
         $this->order($this->merchantUser)->assertCreated()->assertJsonPath('data.department', null);
     }
 
-    public function test_a_single_department_can_send_to_the_headquarters(): void
+    public function test_a_course_starts_from_the_headquarters_or_a_department_and_can_go_to_either(): void
     {
         $this->merchant->update(['pickup_zone_id' => $this->cocody->id, 'pickup_address' => 'Rue des Jardins', 'phone' => '0101010101']);
         $agency = $this->department(['name' => 'Agence Plateau', 'pickup_zone_id' => $this->plateau->id, 'pickup_address' => 'Rue du Commerce']);
@@ -167,13 +167,32 @@ class DepartmentTest extends TestCase
         $order = Order::findOrFail($id);
         $this->assertSame([$this->plateau->id, $this->cocody->id, 'Rue des Jardins', $this->merchant->fresh()->phone, null], [$order->pickup_zone_id, $order->delivery_zone_id, $order->delivery_address, $order->recipient_phone, $order->recipient_id]);
 
-        // Sans département qui envoie : refusé ; « false » ne dispense pas du téléphone
+        // Contact proposé mais modifiable
+        $named = Order::findOrFail($this->order($this->merchantUser, ['department_id' => $agency->id, 'to_headquarters' => true, 'recipient_name' => 'M. Bamba', 'recipient_phone' => '0505050505', 'delivery_zone_id' => null, 'delivery_address' => null])->assertCreated()->json('data.id'));
+        $this->assertSame(['M. Bamba', 'Rue des Jardins'], [$named->recipient_name, $named->delivery_address]);
+
+        // Point de départ obligatoire (réglage par défaut) : le siège compte comme un choix
+        $this->order($this->merchantUser)->assertUnprocessable()->assertJsonValidationErrors('department_id');
+        $fromHq = Order::findOrFail($this->order($this->merchantUser, ['from_headquarters' => true])->assertCreated()->assertJsonPath('data.department', null)->json('data.id'));
+        $this->assertSame([$this->cocody->id, 'Rue des Jardins'], [$fromHq->pickup_zone_id, $fromHq->pickup_address]);
+        // Du siège vers un département ; du siège vers le siège : refusé
+        $this->order($this->merchantUser, ['from_headquarters' => true, 'to_department_id' => $agency->id, 'recipient_phone' => null, 'delivery_zone_id' => null])
+            ->assertCreated()->assertJsonPath('data.to_department.name', 'Agence Plateau');
+        $this->order($this->merchantUser, ['from_headquarters' => true, 'to_headquarters' => true, 'recipient_phone' => null, 'delivery_zone_id' => null])->assertUnprocessable()->assertJsonValidationErrors('to_department_id');
+        // Employé limité à son département : il ne part pas du siège
+        $staff = $this->staff([$agency]);
+        $this->order($staff, ['from_headquarters' => true])->assertCreated()->assertJsonPath('data.department.name', 'Agence Plateau');
+
+        // « false » ne dispense pas du téléphone
         Sanctum::actingAs($this->admin);
         $this->putJson("/api/v1/merchants/{$this->merchant->id}/department-settings", ['department_settings' => ['required' => false]])->assertOk();
-        $this->order($this->merchantUser, ['to_headquarters' => true, 'recipient_phone' => null, 'delivery_zone_id' => null])->assertUnprocessable()->assertJsonValidationErrors('department_id');
         $this->order($this->merchantUser, ['to_headquarters' => false, 'recipient_phone' => null])->assertUnprocessable()->assertJsonValidationErrors('recipient_phone');
-        // Département facultatif et un seul : la course peut partir du siège, sans département
+        // Point de départ facultatif : la course part du siège sans rien préciser
         $this->order($this->merchantUser)->assertCreated()->assertJsonPath('data.department', null);
+
+        // L'adresse et le contact du siège accompagnent la liste des départements
+        Sanctum::actingAs($this->merchantUser);
+        $this->getJson('/api/v1/merchant/departments')->assertOk()->assertJsonPath('headquarters.address', 'Rue des Jardins');
     }
 
     public function test_employees_order_and_see_only_for_their_departments(): void

@@ -1,3 +1,5 @@
+import { localPhone } from './format'
+
 // Départements des clients : libellés des réglages (entreprise et client)
 
 export const LEVELS = { off: 'Jamais', optional: 'Si la personne veut', required: 'Toujours' }
@@ -13,9 +15,8 @@ export const FORFAIT_SPLITS = {
 
 // Réglages, dans l'ordre d'affichage : clé, type (bool, level, invoice, forfait), libellé, précision
 export const DEPARTMENT_OPTIONS = [
-  { group: 'Sur la course', key: 'required', type: 'bool', label: 'Département obligatoire sur chaque course', hint: 'Un employé rattaché à un seul département n\'a pas à le choisir.' },
+  { group: 'Sur la course', key: 'required', type: 'bool', label: 'Point de départ obligatoire sur chaque course', hint: 'Le siège ou un département, à choisir à chaque course. Un employé rattaché à un seul département n\'a pas à le choisir.' },
   { group: 'Sur la course', key: 'requested_by', type: 'level', label: '« Demandé par » (nom de la personne)' },
-  { group: 'Sur la course', key: 'internal_mail', type: 'bool', label: 'Courrier interne : course vers un autre département', hint: 'Adresse et responsable du département destinataire remplis tout seuls.' },
   { group: 'Comptes', key: 'staff_own_only', type: 'bool', label: 'Chaque employé ne voit et ne commande que pour ses départements', hint: 'Le gérant du client voit tout.' },
   { group: 'Comptes', key: 'client_manages', type: 'bool', label: 'Le gérant du client gère ses départements et ses employés', hint: 'Dans son application ; sinon seulement l\'agence.' },
   { group: 'Comptes', key: 'head_approval', type: 'bool', label: 'Validation par le chef de service', hint: 'La course demandée par un agent attend l\'accord du chef de son département (ou du gérant) avant de partir. Désignez les chefs dans l\'onglet Comptes.' },
@@ -44,4 +45,22 @@ export function optionText(o, value) {
 // Badge court d'un département sur une course
 export function departmentText(d) {
   return d ? (d.code || d.name) : ''
+}
+
+// Adresse et contact d'un point du client : le siège ('hq') ou un département (sur un autre site, ou dans les locaux du siège)
+export function pointInfo(point, departments, hq) {
+  if (!point) return null
+  const h = hq || {}
+  if (point === 'hq') {
+    return { address: [h.address, h.zone_name].filter(Boolean).join(' · '), landmark: h.landmark || '', contact: h.contact_name || h.name || '', phone: localPhone(h.phone || '') }
+  }
+  const d = departments.find((x) => x.id === point)
+  if (!d) return null
+  const own = d.own_address
+  return {
+    address: own ? [d.pickup_address, d.pickup_zone_name].filter(Boolean).join(' · ') : [h.address, h.zone_name].filter(Boolean).join(' · '),
+    landmark: [own ? d.pickup_landmark : h.landmark, d.location].filter(Boolean).join(' · '),
+    contact: d.manager_name || `${h.name ? `${h.name} · ` : ''}${d.name}`,
+    phone: localPhone(d.phone || h.phone || ''),
+  }
 }
