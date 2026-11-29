@@ -1,6 +1,7 @@
 name: Applications mobiles
 
-# APK Android de test des applications Jibiat Livreur et Jibiat E-commerçant.
+# APK Android de test des applications Jibiat Livreur et Jibiat E-commerçant, et de Jibiat Livreur (préprod),
+# reliée à la préproduction (code d'accès demandé au premier lancement).
 # À télécharger dans l'onglet Actions (section « Artifacts » de l'exécution), puis à installer sur le téléphone.
 on:
   workflow_dispatch:
@@ -29,12 +30,15 @@ concurrency:
 
 jobs:
   android:
-    name: Android (${{ matrix.app }})
+    name: Android (${{ matrix.name }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        app: [livreur, ecommercant]
+        include:
+          - { name: livreur, app: livreur, script: 'mobile:livreur', gradle: '' }
+          - { name: livreur-preprod, app: livreur, script: 'mobile:livreur:preprod', gradle: '-Ppreprod' }
+          - { name: ecommercant, app: ecommercant, script: 'mobile:ecommercant', gradle: '' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,12 +52,12 @@ jobs:
           cache: gradle
       - run: npm ci
       - name: Écrans de l'application et projet Android
-        run: npm run mobile:${{ matrix.app }}
+        run: npm run ${{ matrix.script }}
       - name: APK de test
         working-directory: mobile/${{ matrix.app }}/android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon ${{ matrix.gradle }}
       - uses: actions/upload-artifact@v4
         with:
-          name: jibiat-${{ matrix.app }}-apk
+          name: jibiat-${{ matrix.name }}-apk
           path: mobile/${{ matrix.app }}/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30

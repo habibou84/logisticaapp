@@ -1,10 +1,15 @@
 apply plugin: 'com.android.application'
 
+// Version de préproduction (./gradlew assembleDebug -Ppreprod) : autre identifiant, s'installe à côté de la vraie
+def preprod = project.hasProperty('preprod')
+
 android {
     namespace = "com.jibiat.livreur"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.jibiat.livreur"
+        applicationId preprod ? "com.jibiat.livreur.preprod" : "com.jibiat.livreur"
+        resValue "string", "app_name", preprod ? "Jibiat Livreur (préprod)" : "Jibiat Livreur"
+        resValue "string", "title_activity_main", preprod ? "Jibiat Livreur (préprod)" : "Jibiat Livreur"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
