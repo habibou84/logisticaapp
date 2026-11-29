@@ -62,6 +62,7 @@ use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\OrderDraftController;
 use App\Http\Controllers\Api\V1\OrderExpenseController;
 use App\Http\Controllers\Api\V1\OrderImportController;
+use App\Http\Controllers\Api\V1\OrderProposalController;
 use App\Http\Controllers\Api\V1\ParcelController;
 use App\Http\Controllers\Api\V1\PasswordController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
@@ -398,6 +399,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
         // Bons de retour groupés par marchand (droits vérifiés dans le contrôleur)
         Route::get('return-slips', [ReturnSlipController::class, 'index'])->name('return-slips.index');
         Route::get('return-slips/count', [ReturnSlipController::class, 'count'])->name('return-slips.count');
+        // Confier à un livreur les colis à rendre d'un client, sans bon (la remise se fait par QR code)
+        Route::post('return-slips/assign', [ReturnSlipController::class, 'assign'])->name('return-slips.assign');
         Route::post('return-slips', [ReturnSlipController::class, 'store'])->name('return-slips.store');
         Route::get('return-slips/{returnSlip}', [ReturnSlipController::class, 'show'])->name('return-slips.show');
         Route::post('return-slips/{returnSlip}/hand-over', [ReturnSlipController::class, 'handOver'])->middleware('throttle:30,1')->name('return-slips.hand-over');
@@ -587,6 +590,9 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('orders/{order}/assign', [OrderActionController::class, 'assign'])->name('orders.assign');
         Route::post('orders/{order}/unassign', [OrderActionController::class, 'unassign'])->name('orders.unassign');
         Route::post('orders/{order}/decision', [OrderActionController::class, 'decide'])->name('orders.decision');
+        // Report ou retour signalé par le livreur, à valider par l'équipe ou le client
+        Route::post('orders/{order}/proposal/approve', [OrderProposalController::class, 'approve'])->name('orders.proposal.approve');
+        Route::post('orders/{order}/proposal/reject', [OrderProposalController::class, 'reject'])->name('orders.proposal.reject');
         Route::post('orders/{order}/approval', [OrderActionController::class, 'approval'])->name('orders.approval');
         Route::post('orders/{order}/follow-up', [OrderActionController::class, 'followUp'])->name('orders.follow-up');
         Route::post('orders/{order}/renew', [OrderActionController::class, 'renew'])->name('orders.renew');

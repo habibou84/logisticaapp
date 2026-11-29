@@ -13,6 +13,7 @@ use App\Services\Labels\LabelSettings;
 use App\Services\Orders\ActivityOptions;
 use App\Services\Orders\AwaitingCourier;
 use App\Services\Orders\Cancellations;
+use App\Services\Orders\OrderProposals;
 use App\Services\Orders\Reschedules;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -81,6 +82,8 @@ class OrderResource extends JsonResource
                 // Première date prévue, figée (la date de livraison suit les reports et devient le jour de la livraison)
                 'first_date' => $this->first_delivery_date?->toDateString(),
                 'time_slot' => $this->delivery_time_slot,
+                // Heure précise demandée par le client (« 17:30 »)
+                'time' => $this->delivery_time,
             ],
             // Commande préparée à l'entrepôt : pas de ramassage
             'from_warehouse' => $this->fromWarehouse(),
@@ -196,6 +199,21 @@ class OrderResource extends JsonResource
             'max_attempts' => $this->max_attempts,
             // Colis non livré : décision attendue, ou décision déjà prise par le client
             'needs_decision' => $this->needsDecision(),
+            // Consignes du destinataire signalées par le livreur : heure, tiers, lieu de rencontre, repère…
+            'instructions' => $this->whenLoaded('instructionEvents', fn () => $this->instructionEvents
+                ->filter(fn ($e) => $user?->merchant_id === null || $e->visible_to_merchant)
+                ->map(fn ($e) => [
+                    'id' => $e->id,
+                    'label' => $e->incidentReason?->label,
+                    'note' => $e->note,
+                    'by' => $e->actor_name,
+                    'at' => $e->created_at,
+                ])->values()),
+            // Report ou retour signalé par le livreur, à valider par l'équipe ou le client (fiche de la course)
+            'proposal' => $this->whenLoaded('pendingProposal', fn () => $this->pendingProposal ? [
+                ...$this->pendingProposal->present(),
+                'can_decide' => $request->user() !== null && OrderProposals::canDecide($request->user(), $this->resource),
+            ] : null),
             // Note de suivi de l'équipe : tout pour l'équipe ; au client, seulement celles qu'on lui montre
             'follow_up' => $this->followUp($request),
             // Course reconduite à partir d'une autre
@@ -332,6 +350,8 @@ class OrderResource extends JsonResource
             'located_at' => $d->located_at,
             'location_source' => $d->location_source,
             'deliveries_count' => $d->deliveries_count,
+            // Consignes permanentes de l'adresse, rappelées au livreur à chaque livraison
+            'instructions' => $d->instructions,
         ] : null;
     }
 }
