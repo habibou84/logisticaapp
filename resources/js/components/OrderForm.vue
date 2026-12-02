@@ -38,7 +38,8 @@
       <!-- Client à départements (distribution, MAD) : qui envoie, vers qui -->
       <DepartmentFields v-if="billed && departments.all.value.length" :form="form" :all="departments.all.value" :senders="departments.senders.value" :settings="departments.settings.value" :scope="departments.scope.value" :errors="errors" v-model:kind="recipientKind" />
 
-      <PasteMessage v-if="!internalMail" :merchant-id="merchantId" @parsed="applyParsed" />
+      <!-- Message WhatsApp collé : e-commerce seulement (pas la distribution ni la MAD) -->
+      <PasteMessage v-if="!internalMail && !billed" :merchant-id="merchantId" @parsed="applyParsed" />
 
       <!-- 1. Le destinataire -->
       <section v-if="!internalMail" class="card space-y-4 p-5">

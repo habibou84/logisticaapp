@@ -72,7 +72,8 @@
         </p>
       </section>
 
-      <PasteMessage v-if="!internal" mobile :start-open="route.query.coller === '1'" @parsed="applyParsed" />
+      <!-- Message WhatsApp collé : e-commerce seulement (pas la distribution ni la MAD) -->
+      <PasteMessage v-if="!internal && !billed" mobile :start-open="route.query.coller === '1'" @parsed="applyParsed" />
 
       <!-- 1. Le destinataire -->
       <section v-if="!internal" class="m-card p-4 space-y-4" aria-labelledby="step-client">
