@@ -151,9 +151,7 @@
               <span class="block text-sm text-slate-600 mt-0.5">{{ t.description }}</span>
             </button>
           </div>
-          <p v-if="shipmentTypes.length > 1" class="text-xs text-slate-600 mt-1">
-            {{ form.activity === 'distribution' ? `${shipmentTypes.length} courses seront créées, une par type d'envoi.` : 'Une seule course, avec tous ces envois.' }}
-          </p>
+          <p v-if="shipmentTypes.length > 1" class="text-xs text-slate-600 mt-1">Une seule course, avec tous ces envois{{ form.activity === 'distribution' ? ' : chacun facturé selon son type' : '' }}.</p>
         </div>
         <!-- Pli : ce que c'est (liste de l'agence), « Autre » à préciser -->
         <div v-if="shipmentTypes.includes('pli') && pliKinds.length">
@@ -169,9 +167,9 @@
           </div>
           <input v-if="isOther(pliChoice)" v-model="pliOther" maxlength="60" class="m-input mt-2" placeholder="Précisez : ex. faire-part, devis, badge…" aria-label="Précisez le type de pli">
         </div>
-        <!-- Plusieurs plis ou chèques remis ensemble au même destinataire -->
+        <!-- Plusieurs plis, chèques ou colis remis ensemble au même destinataire -->
         <div v-for="t in quantityTypes" :key="t">
-          <label class="m-label" :for="`quantity-${t}`">Nombre de {{ t === 'cheque' ? 'chèques' : 'plis' }}</label>
+          <label class="m-label" :for="`quantity-${t}`">Nombre de {{ { cheque: 'chèques', pli: 'plis', colis: 'colis' }[t] }}</label>
           <div class="flex items-center gap-2">
             <button type="button" class="tap h-11 w-11 rounded-xl ring-1 ring-slate-300 text-xl" aria-label="Un de moins" :disabled="quantities[t] <= 1" @click="quantities[t] = Math.max(1, quantities[t] - 1)">−</button>
             <input :id="`quantity-${t}`" v-model.number="quantities[t]" type="number" min="1" max="10000" inputmode="numeric" class="m-input w-24 text-center">
@@ -179,9 +177,9 @@
           </div>
         </div>
         <div>
-          <label class="m-label" for="weight">Poids <span class="font-normal text-slate-600">(facultatif, kg)</span></label>
+          <label class="m-label" for="weight">{{ severalColis ? 'Poids total des colis' : 'Poids' }} <span class="font-normal text-slate-600">(facultatif, kg)</span></label>
           <input id="weight" v-model.number="form.weight_kg" type="number" min="0" step="0.1" inputmode="decimal" class="m-input" placeholder="Ex. : 2,5">
-          <p class="text-xs text-slate-600 mt-1">Au-delà de 5 kg, chaque kilogramme en plus est facturé.</p>
+          <p class="text-xs text-slate-600 mt-1">{{ severalColis ? 'Les colis sont facturés comme un seul : au-delà de 5 kg au total, chaque kilogramme en plus est facturé.' : 'Au-delà de 5 kg, chaque kilogramme en plus est facturé.' }}</p>
         </div>
         <div v-if="plan && !plan.has_forfait">
           <p class="m-label">Délai de livraison</p>
@@ -293,15 +291,13 @@
       <div v-show="!keyboardOpen" class="fixed bottom-0 inset-x-0 z-20 bg-white/95 backdrop-blur border-t border-slate-200 pb-safe shadow-[0_-6px_18px_rgba(15,23,42,0.06)]">
         <div class="mx-auto max-w-lg px-4 pt-3 pb-3 space-y-2">
           <!-- Distribution, MAD : comment la course sera facturée, et le forfait du mois -->
-          <div v-if="billed && quoteLines.length" class="text-sm space-y-0.5">
-            <div v-for="l in quoteLines" :key="l.type" class="flex justify-between gap-3">
-              <span class="text-slate-600">{{ l.billing?.label }}<template v-if="l.billing?.units > 1"> · × {{ l.billing.units }}</template></span>
-              <strong class="whitespace-nowrap">{{ l.billing?.basis === 'forfait' && !l.billing?.amount ? 'forfait' : money(l.billing?.amount) }}</strong>
+          <div v-if="billed && quote?.billing" class="text-sm space-y-0.5">
+            <!-- Plusieurs types d'envoi : une ligne par type, chacune avec sa règle -->
+            <div v-for="l in quote.billing.lines || []" :key="l.type" class="flex justify-between gap-3">
+              <span class="text-slate-600">{{ contentLabel(l.type, l.quantity) }} · {{ l.label }}</span>
+              <strong class="whitespace-nowrap">{{ l.basis === 'forfait' && !l.amount ? 'forfait' : money(l.amount) }}</strong>
             </div>
-            <p class="text-slate-600">{{ quoteLines.length }} courses · rien à encaisser · facture du mois</p>
-          </div>
-          <div v-else-if="billed && quote?.billing" class="text-sm space-y-0.5">
-            <div class="flex justify-between gap-3">
+            <div v-if="!quote.billing.lines?.length" class="flex justify-between gap-3">
               <span class="text-slate-600">{{ quote.billing.label }}<template v-if="quote.billing.units > 1"> · × {{ quote.billing.units }}</template></span>
               <strong class="whitespace-nowrap">{{ quote.billing.basis === 'forfait' && !quote.billing.amount ? 'forfait' : money(quote.billing.amount) }}</strong>
             </div>
@@ -457,17 +453,19 @@ watch([() => departments.senders.value, autoSender], ([list]) => {
   if (autoSender.value && !form.department_id) form.department_id = list[0].id
 }, { immediate: true })
 // Types d'envoi remis ensemble (chèque, pli, colis) : le premier donne le type de la course ;
-// distribution, une course par type ; MAD, une seule course
+// une seule course, avec le détail des envois
 const SHIPMENT_ORDER = ['cheque', 'pli', 'colis']
 const shipmentTypes = ref([])
-const quantities = reactive({ cheque: 1, pli: 1 })
+const quantities = reactive({ cheque: 1, pli: 1, colis: 1 })
 function toggleType(type) {
   if (!shipmentTypes.value.includes(type)) shipmentTypes.value = SHIPMENT_ORDER.filter((t) => t === type || shipmentTypes.value.includes(t))
   else if (shipmentTypes.value.length > 1) shipmentTypes.value = shipmentTypes.value.filter((t) => t !== type)
 }
-// Nombre de plis ou de chèques : seulement pour un pli ou un chèque (un colis compte pour un)
-const quantityTypes = computed(() => (billed.value ? shipmentTypes.value.filter((t) => t !== 'colis') : []))
-const shipmentContents = computed(() => shipmentTypes.value.map((type) => ({ type, quantity: type === 'colis' ? 1 : Math.max(1, quantities[type] || 1) })))
+// Nombre de plis, de chèques ou de colis (plusieurs colis : facturés comme un seul, sur leur poids total)
+const quantityTypes = computed(() => (billed.value ? shipmentTypes.value : []))
+const shipmentContents = computed(() => shipmentTypes.value.map((type) => ({ type, quantity: Math.max(1, quantities[type] || 1) })))
+const severalColis = computed(() => billed.value && shipmentTypes.value.includes('colis') && quantities.colis > 1)
+const contentLabel = (type, n) => (n > 1 ? `${n} ${{ pli: 'plis', cheque: 'chèques', colis: 'colis' }[type]}` : `1 ${{ pli: 'pli', cheque: 'chèque', colis: 'colis' }[type]}`)
 watch(shipmentContents, (lines) => {
   form.shipment_type = lines[0]?.type ?? null
   form.shipment_quantity = lines[0]?.quantity ?? 1
@@ -595,40 +593,29 @@ const shareLink = computed(() => {
 // Tarif recalculé à chaque changement utile
 watch(() => [form.delivery_zone_id, form.is_express, form.is_fragile, form.activity, form.billing_plan_id, form.shipment_type, form.shipment_quantity, form.delivery_delay, form.weight_kg, JSON.stringify(shipmentContents.value)], fetchQuote)
 
-// Distribution, plusieurs types : un tarif par course (une par type)
-const quoteLines = ref([])
-const splitShipments = computed(() => form.activity === 'distribution' && shipmentTypes.value.length > 1)
-
 async function fetchQuote() {
   quote.value = null
-  quoteLines.value = []
   quoteError.value = ''
   if (!form.delivery_zone_id) return
   try {
-    const lines = splitShipments.value ? shipmentContents.value : [{ type: form.shipment_type, quantity: form.shipment_quantity }]
-    const results = await Promise.all(lines.map((line) => quoteFor(line)))
-    quote.value = results[0]
-    if (lines.length > 1) quoteLines.value = results.map((r, i) => ({ ...lines[i], billing: r.billing }))
+    const { data } = await http.post('/quotes', {
+      activity: form.activity,
+      billing_plan_id: form.billing_plan_id || undefined,
+      shipment_type: form.shipment_type || undefined,
+      shipment_quantity: form.shipment_quantity > 1 ? form.shipment_quantity : undefined,
+      // Plusieurs types d'envoi : une ligne de facturation par type
+      shipment_contents: billed.value && shipmentTypes.value.length > 1 ? shipmentContents.value : undefined,
+      delivery_delay: form.delivery_delay || undefined,
+      weight_kg: form.weight_kg || undefined,
+      delivery_zone_id: form.delivery_zone_id,
+      pickup_zone_id: sourceZoneId.value || undefined,
+      is_express: form.is_express,
+      is_fragile: form.is_fragile,
+    })
+    quote.value = data.data
   } catch (e) {
     quoteError.value = apiErrorMessage(e)
   }
-}
-
-async function quoteFor(line) {
-  const { data } = await http.post('/quotes', {
-    activity: form.activity,
-    billing_plan_id: form.billing_plan_id || undefined,
-    shipment_type: line.type || undefined,
-    shipment_quantity: line.quantity > 1 ? line.quantity : undefined,
-    delivery_delay: form.delivery_delay || undefined,
-    // Plusieurs courses : le poids va au colis, sinon au pli
-    weight_kg: (!splitShipments.value || line.type === (shipmentTypes.value.includes('colis') ? 'colis' : 'pli')) ? form.weight_kg || undefined : undefined,
-    delivery_zone_id: form.delivery_zone_id,
-    pickup_zone_id: sourceZoneId.value || undefined,
-    is_express: form.is_express,
-    is_fragile: form.is_fragile,
-  })
-  return data.data
 }
 
 let searchTimer
@@ -749,7 +736,7 @@ async function submit() {
     if (billed.value) delete payload.items_amount
     if (pickedItems.value.length && !billed.value) payload.items = pickedItems.value.map(({ product_id, quantity, unit_price }) => ({ product_id, quantity, unit_price }))
     if (source.value) payload.pickup_hub_id = source.value
-    // Plusieurs types remis ensemble : distribution, une course par type ; MAD, une seule course
+    // Plusieurs types remis ensemble : une seule course, avec le détail des envois
     if (billed.value && shipmentTypes.value.length > 1) payload.shipment_contents = shipmentContents.value
     const { data } = await http.post('/orders', payload)
     created.value = { ...data.data, group: data.group || [] }

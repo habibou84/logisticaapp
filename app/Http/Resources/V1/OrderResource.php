@@ -116,13 +116,13 @@ class OrderResource extends JsonResource
                 'shipment_type_label' => $this->shipment_type?->label(),
                 // Plis ou chèques remis ensemble (1 : un seul envoi)
                 'shipment_quantity' => (int) ($this->shipment_quantity ?? 1),
-                // MAD : chèques, plis et colis remis dans la même course (vide : un seul type)
+                // Chèques, plis et colis remis dans la même course (vide : un seul type)
                 'shipment_contents' => array_map(fn (array $c) => [
                     'type' => $c['type'],
                     'label' => ShipmentType::tryFrom($c['type'])?->label(),
                     'quantity' => (int) $c['quantity'],
                 ], $this->shipment_contents ?? []),
-                // Distribution : courses saisies ensemble (une par type d'envoi)
+                // Anciennes courses de distribution saisies ensemble (une par type d'envoi)
                 'shipment_group' => $this->shipment_group,
                 // Pli : ce que c'est (facture, courrier, carte d'invitation…)
                 'pli_kind' => $this->pli_kind,
@@ -170,6 +170,15 @@ class OrderResource extends JsonResource
                 'basis' => $this->billing_basis,
                 'label' => $this->pricing_details['billing']['label'] ?? null,
                 'amount' => $this->billing_amount,
+                // Plusieurs types d'envoi : une ligne par type (envoi, base, libellé, montant, envois comptés)
+                'lines' => array_map(fn (array $l) => [
+                    'type' => $l['type'] ?? null,
+                    'quantity' => (int) ($l['quantity'] ?? 1),
+                    'basis' => $l['basis'] ?? null,
+                    'label' => $l['label'] ?? null,
+                    'amount' => (int) ($l['amount'] ?? 0),
+                    'units' => (int) ($l['units'] ?? 1),
+                ], $this->pricing_details['billing']['lines'] ?? []),
             ] : null,
             'amounts' => [
                 'delivery_fee' => $this->delivery_fee,

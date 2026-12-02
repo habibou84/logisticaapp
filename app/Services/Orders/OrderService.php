@@ -32,7 +32,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Str;
 
 /**
  * Création et modification des courses. Le prix est toujours calculé ici,
@@ -72,66 +71,34 @@ class OrderService
     ) {}
 
     /**
-     * Saisie avec plusieurs types d'envoi remis ensemble (shipment_contents : chèques, plis, colis) :
-     *  - distribution : une course par type, reliées par shipment_group (la facturation reste par type) ;
-     *  - MAD : une seule course, le détail des envois est gardé pour le livreur (facturation inchangée) ;
-     *  - e-commerce ou un seul type : une course ordinaire.
+     * Saisie avec plusieurs types d'envoi remis ensemble (shipment_contents : chèques, plis, colis) : une seule
+     * course, qui garde le détail des envois. Distribution : chaque type est facturé avec sa règle (une ligne de
+     * facturation par type, ClientPricing) ; MAD : facturation à la course, inchangée. E-commerce : une course
+     * ordinaire.
      *
      * @param  array<string, mixed>  $data  données validées (StoreOrderRequest)
-     * @return list<Order> la première course d'abord
+     * @return list<Order> la course créée (liste d'un élément)
      */
     public function createShipments(User $actor, Merchant $merchant, array $data, string $source = 'dashboard'): array
     {
         $contents = self::contents($data['shipment_contents'] ?? null);
         unset($data['shipment_contents'], $data['shipment_group']);
-        if ($contents === []) {
-            return [$this->create($actor, $merchant, $data, $source)];
-        }
-
-        $activity = $this->activity($actor, $merchant, $data['activity'] ?? null);
-        if ($activity === Activity::Ecommerce) {
+        if ($contents === [] || $this->activity($actor, $merchant, $data['activity'] ?? null) === Activity::Ecommerce) {
             return [$this->create($actor, $merchant, $data, $source)];
         }
         [$first] = $contents;
-        if (count($contents) === 1 || $activity === Activity::Mad) {
-            return [$this->create($actor, $merchant, [
-                ...$data,
-                'shipment_type' => $first['type'],
-                'shipment_quantity' => $first['quantity'],
-                'shipment_contents' => count($contents) > 1 ? $contents : null,
-            ], $source)];
-        }
 
-        // Distribution : une course par type ; le poids va au colis (sinon au pli), le contenu et la valeur au colis,
-        // les articles du stock à la première course seulement
-        $types = array_column($contents, 'type');
-        $weighted = in_array(ShipmentType::Colis->value, $types, true) ? ShipmentType::Colis->value
-            : (in_array(ShipmentType::Pli->value, $types, true) ? ShipmentType::Pli->value : null);
-        $group = (string) Str::uuid();
-
-        return DB::transaction(function () use ($actor, $merchant, $data, $source, $contents, $weighted, $group) {
-            $orders = [];
-            foreach ($contents as $i => $line) {
-                $isColis = $line['type'] === ShipmentType::Colis->value;
-                $orders[] = $this->create($actor, $merchant, [
-                    ...$data,
-                    'activity' => Activity::Distribution->value,
-                    'shipment_type' => $line['type'],
-                    'shipment_quantity' => $line['quantity'],
-                    'shipment_group' => $group,
-                    'weight_kg' => $line['type'] === $weighted ? ($data['weight_kg'] ?? null) : null,
-                    'description' => $isColis ? ($data['description'] ?? null) : null,
-                    'declared_value' => $isColis ? ($data['declared_value'] ?? null) : null,
-                    'items' => $i === 0 ? ($data['items'] ?? []) : [],
-                ], $source);
-            }
-
-            return $orders;
-        });
+        return [$this->create($actor, $merchant, [
+            ...$data,
+            'shipment_type' => $first['type'],
+            'shipment_quantity' => $first['quantity'],
+            'shipment_contents' => count($contents) > 1 ? $contents : null,
+        ], $source)];
     }
 
     /**
-     * Envois remis ensemble, dans l'ordre chèque, pli, colis ; un colis compte pour un.
+     * Envois remis ensemble, dans l'ordre chèque, pli, colis, avec leur nombre (plusieurs colis : facturés comme
+     * un seul, sur leur poids total).
      *
      * @return list<array{type: string, quantity: int}>
      */
@@ -141,7 +108,7 @@ class OrderService
         foreach (is_array($lines) ? $lines : [] as $line) {
             $type = ShipmentType::tryFrom((string) ($line['type'] ?? ''));
             if ($type !== null) {
-                $byType[$type->value] = $type === ShipmentType::Colis ? 1 : max(1, (int) ($line['quantity'] ?? 1));
+                $byType[$type->value] = min(10000, max(1, (int) ($line['quantity'] ?? 1)));
             }
         }
         $ordered = [];
@@ -189,9 +156,9 @@ class OrderService
             // Annuaire des destinations : la destination choisie remplit la fiche
             $data = $this->destinations->prepare($merchant, $activity->value, $data);
 
-            // Détail des envois : seulement une course MAD qui en contient de plusieurs types (createShipments)
+            // Détail des envois : course de distribution ou de MAD qui en contient de plusieurs types (createShipments)
             $contents = self::contents($data['shipment_contents'] ?? null);
-            $data['shipment_contents'] = $activity === Activity::Mad && count($contents) > 1 ? $contents : null;
+            $data['shipment_contents'] = $activity !== Activity::Ecommerce && count($contents) > 1 ? $contents : null;
 
             // Distribution et MAD : rien à encaisser auprès du destinataire, la course passe sur la facture du mois
             if ($activity !== Activity::Ecommerce) {
@@ -412,6 +379,8 @@ class OrderService
                     'shipment_type' => $order->shipment_type?->value,
                     'shipment_quantity' => $order->shipment_quantity,
                     'delivery_delay' => $order->delivery_delay?->value,
+                    // Plusieurs types d'envoi : chaque type garde sa ligne de facturation (sauf type ou nombre changé)
+                    'shipment_contents' => $order->isDirty(['shipment_type', 'shipment_quantity']) ? null : $order->shipment_contents,
                     // Colis d'un lot : reste dans son lot (sans se compter lui-même)
                     ...($order->billing_basis !== null && str_starts_with((string) $order->billing_basis, 'lot')
                         ? ['billing_plan_id' => $order->billing_plan_id, 'exclude_order_id' => $order->id] : []),
