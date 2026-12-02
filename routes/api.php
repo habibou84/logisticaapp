@@ -326,6 +326,11 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('alert-whatsapp/connect', [AlertWhatsAppController::class, 'connect'])->middleware('throttle:10,1')->name('alert-whatsapp.connect');
             Route::post('alert-whatsapp/test', [AlertWhatsAppController::class, 'test'])->middleware('throttle:5,1')->name('alert-whatsapp.test');
             Route::delete('alert-whatsapp', [AlertWhatsAppController::class, 'destroy'])->middleware('throttle:10,1')->name('alert-whatsapp.destroy');
+            // Messages ordinaires par QR code (connexion officielle pas branchée)
+            Route::get('qr-whatsapp', [AlertWhatsAppController::class, 'show'])->defaults('line', 'messages')->middleware('throttle:120,1')->name('qr-whatsapp.show');
+            Route::post('qr-whatsapp/connect', [AlertWhatsAppController::class, 'connect'])->defaults('line', 'messages')->middleware('throttle:10,1')->name('qr-whatsapp.connect');
+            Route::post('qr-whatsapp/test', [AlertWhatsAppController::class, 'test'])->defaults('line', 'messages')->middleware('throttle:5,1')->name('qr-whatsapp.test');
+            Route::delete('qr-whatsapp', [AlertWhatsAppController::class, 'destroy'])->defaults('line', 'messages')->middleware('throttle:10,1')->name('qr-whatsapp.destroy');
         });
 
         // Remontées terrain des livreurs (notes, problèmes) : consultation et suivi par le dispatch
