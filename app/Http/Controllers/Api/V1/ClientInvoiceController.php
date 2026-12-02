@@ -299,7 +299,7 @@ class ClientInvoiceController extends Controller
         $rows[] = ['Total par département', 'Centre de coûts', '', '', '', '', '', '', '', '', 'Montant'];
         foreach ($clientInvoice->lines->groupBy(fn ($l) => (int) $l->department_id) as $group) {
             $department = $group->first()->department ?? $clientInvoice->loadMissing('department')->department;
-            $rows[] = [$department?->name ?? 'Sans département', $department?->cost_center ?? '', '', '', '', '', '', '', '', '', (string) $group->sum('amount')];
+            $rows[] = [$department?->name ?? 'Siège', $department?->cost_center ?? '', '', '', '', '', '', '', '', '', (string) $group->sum('amount')];
         }
         if ($clientInvoice->vat_amount > 0) {
             $rows[] = ['Total hors taxe', '', '', '', '', '', '', '', '', '', (string) $clientInvoice->total_ht];
@@ -371,7 +371,7 @@ class ClientInvoiceController extends Controller
             // Facture ventilée : sous-total de chaque département (avec son centre de coûts)
             'departments' => $invoice->lines->whereNotNull('department_id')->isEmpty() ? [] : $invoice->lines->groupBy(fn ($l) => (int) $l->department_id)
                 ->map(fn ($group, $id) => [
-                    ...($this->departmentBrief($group->first()->department) ?? ['id' => null, 'name' => 'Sans département', 'label' => 'Sans département', 'cost_center' => null]),
+                    ...($this->departmentBrief($group->first()->department) ?? ['id' => null, 'name' => 'Siège', 'label' => 'Siège', 'cost_center' => null]),
                     'total' => (int) $group->sum('amount'),
                 ])->values(),
             'payments' => $invoice->payments->map(fn ($p) => [

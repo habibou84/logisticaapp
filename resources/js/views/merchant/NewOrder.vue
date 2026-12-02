@@ -47,8 +47,8 @@
 
     <!-- Le reste de la course une fois l'activité connue -->
     <template v-if="form.activity">
-      <!-- Client à départements : qui demande, pour qui (le siège, un département, une autre personne),
-           et d'où part la course (le siège ou un département) -->
+      <!-- Client à départements : qui demande, pour qui (le siège, un département, une autre personne) ;
+           le départ a sa carte à part, juste après -->
       <section v-if="billed && departments.all.value.length" id="step-department" class="m-card p-4 space-y-4" aria-label="La demande">
         <div v-if="departments.settings.value.requested_by !== 'off'">
           <label class="m-label" for="requested-by">Demandé par <span v-if="departments.settings.value.requested_by === 'required'" class="text-red-600">*</span><span v-else class="font-normal text-slate-600">(facultatif)</span></label>
@@ -62,10 +62,15 @@
             <p v-else class="text-sm text-amber-800">Aucun autre département que celui d'où part la course.</p>
           </div>
         </div>
-        <div>
-          <p class="m-label">Départ : d'où part la course ?</p>
-          <ChoiceChips v-model="form.department_id" :options="startChoices" :columns="startChoices.length > 3 ? 1 : 2" label="Départ de la course" />
-          <p v-if="form.to_headquarters && !form.department_id" class="mt-2 text-sm text-amber-800">Pour aller au siège, la course part d'un département : choisissez-le.</p>
+      </section>
+
+      <!-- Départ : le siège ou un département (ventilation de la facture et des quotas) -->
+      <section v-if="billed && departments.all.value.length" id="step-start" class="m-card p-4 space-y-3" aria-labelledby="step-start-title">
+        <h2 id="step-start-title" class="m-step"><ColorIcon name="departement" :size="34" />Départ</h2>
+        <p class="m-label">D'où part la course ?</p>
+        <ChoiceChips v-model="startKind" :options="startKinds" :columns="2" label="Départ de la course" />
+        <div v-if="startKind === 'department'">
+          <ChoiceChips v-model="form.department_id" :options="startChoices" :columns="1" label="Département de départ" />
         </div>
         <p v-if="sender?.usage?.quota && sender.usage.percent >= 80" :class="['rounded-xl px-3 py-2 text-sm', sender.usage.percent >= 100 ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900']">
           Quota du mois {{ sender.usage.percent >= 100 ? 'atteint' : `utilisé à ${sender.usage.percent} %` }} pour {{ sender.label }} : {{ sender.usage.used }} envois sur {{ sender.usage.quota }}.
@@ -389,6 +394,7 @@ const blank = () => ({
   pli_kind: null,
   // Départements : qui envoie, vers lequel (courrier interne), qui a demandé
   department_id: null,
+  from_headquarters: null,
   to_department_id: null,
   to_headquarters: null,
   requested_by: '',
@@ -441,21 +447,31 @@ const kindChoices = [
 ]
 watch(recipientKind, (k) => {
   Object.assign(form, { to_headquarters: k === 'hq' ? true : null, to_department_id: k === 'department' ? form.to_department_id : null })
-  // Vers le siège : la course part d'un département (le seul possible, choisi d'office)
-  if (k === 'hq' && !form.department_id && departments.senders.value.length === 1) form.department_id = departments.senders.value[0].id
 })
-// Départ : le siège ou un département (ceux pour lesquels ce compte commande). Le siège n'est pas proposé quand
-// le département est obligatoire ou que le compte est rattaché à des départements ; pas de départ là où l'on va
+// Départ : le siège (possible pour tous, employés compris) ou un département (ceux pour lesquels ce compte
+// commande). On ne part pas de là où l'on va : vers le siège, d'un département
 const senderRequired = computed(() => !!departments.settings.value.required || !!departments.scope.value)
-const startChoices = computed(() => [
-  ...(senderRequired.value ? [] : [{ value: null, label: 'Le siège', icon: 'entreprise', disabled: !!form.to_headquarters, description: form.to_headquarters ? 'c\'est la destination' : '' }]),
-  ...departments.senders.value.map((d) => ({ value: d.id, label: d.label, icon: 'utilisateurs', disabled: d.id === form.to_department_id, description: d.id === form.to_department_id ? 'c\'est la destination' : quotaHint(d) })),
+const startKind = ref(null)
+const startKinds = computed(() => [
+  { value: 'hq', label: 'Le siège', icon: 'entreprise', disabled: !!form.to_headquarters, description: form.to_headquarters ? 'c\'est la destination' : '' },
+  { value: 'department', label: 'Un département', icon: 'utilisateurs', disabled: !departments.senders.value.length },
 ])
-const sender = computed(() => departments.all.value.find((d) => d.id === form.department_id))
-// Un seul département possible et obligatoire (ou l'employé n'en a qu'un) : choisi d'office
-watch(() => departments.senders.value, (list) => {
-  if (list.length === 1 && !form.department_id && senderRequired.value) form.department_id = list[0].id
+const startChoices = computed(() => departments.senders.value.map((d) => ({ value: d.id, label: d.label, icon: 'utilisateurs', disabled: d.id === form.to_department_id, description: d.id === form.to_department_id ? 'c\'est la destination' : quotaHint(d) })))
+watch(startKind, (k) => {
+  form.from_headquarters = k === 'hq' ? true : null
+  if (k !== 'department') form.department_id = null
+  else if (!form.department_id && departments.senders.value.length === 1) form.department_id = departments.senders.value[0].id
+})
+// Départ proposé d'office : le seul département possible (obligatoire ou employé rattaché), sinon le siège quand
+// le départ n'est pas obligatoire ; sinon à choisir
+// (une fois les réglages chargés : avant, rien n'est encore obligatoire)
+watch([() => departments.senders.value, () => departments.loaded.value], ([list, loaded]) => {
+  if (!loaded || startKind.value) return
+  if (list.length === 1 && senderRequired.value) startKind.value = 'department'
+  else if (!senderRequired.value) startKind.value = 'hq'
 }, { immediate: true })
+watch(() => form.to_headquarters, (hq) => { if (hq && startKind.value === 'hq') startKind.value = departments.senders.value.length ? 'department' : null })
+const sender = computed(() => departments.all.value.find((d) => d.id === form.department_id))
 // Types d'envoi remis ensemble (chèque, pli, colis) : le premier donne le type de la course ;
 // une seule course, avec le détail des envois
 const SHIPMENT_ORDER = ['cheque', 'pli', 'colis']
@@ -699,10 +715,11 @@ function validate() {
   const first = [
     // Distribution, MAD sans formule en cours : la course ne peut pas être facturée
     [billed.value && !plan.value, 'step-shipment', `Aucune formule ${activityLabel(form.activity)} en cours : contactez l'agence pour l'ouvrir.`],
-    [hasDepartments.value && senderRequired.value && !form.department_id, 'step-department', 'Choisissez le départ de la course : le département d\'où elle part.'],
+    [hasDepartments.value && !startKind.value, 'step-start', 'Choisissez le départ de la course : le siège ou un département.'],
+    [hasDepartments.value && startKind.value === 'department' && !form.department_id, 'step-start', 'Choisissez le département d\'où part la course.'],
     [hasDepartments.value && departments.settings.value.requested_by === 'required' && !form.requested_by?.trim(), 'step-department', 'Indiquez qui demande la course.'],
     [recipientKind.value === 'department' && !form.to_department_id, 'step-department', 'Choisissez le département destinataire.'],
-    [!!form.to_headquarters && !form.department_id, 'step-department', 'Pour aller au siège, choisissez le département d\'où part la course.'],
+    [!!form.to_headquarters && !form.department_id, 'step-start', 'Pour aller au siège, choisissez le département d\'où part la course.'],
     [missing.phone, 'phone', 'Indiquez le numéro de téléphone du destinataire.'],
     [missing.zone, 'zone-field', 'Choisissez la commune ou le quartier de livraison.'],
     [source.value && !pickedItems.value.length, 'amount', 'Choisissez les articles à prendre à l\'entrepôt.'],
@@ -759,7 +776,7 @@ async function submit() {
 
 function reset() {
   // Activité gardée d'une course à l'autre
-  Object.assign(form, { ...blank(), activity: form.activity, billing_plan_id: form.billing_plan_id, department_id: form.department_id, requested_by: form.requested_by })
+  Object.assign(form, { ...blank(), activity: form.activity, billing_plan_id: form.billing_plan_id, department_id: form.department_id, from_headquarters: form.from_headquarters, requested_by: form.requested_by })
   // Types d'envoi gardés : la course suivante reprend le même envoi
   form.shipment_type = shipmentContents.value[0]?.type ?? null
   form.shipment_quantity = shipmentContents.value[0]?.quantity ?? 1

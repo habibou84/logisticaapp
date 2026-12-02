@@ -1,6 +1,6 @@
 <template>
-  <!-- Client à départements (back-office) : qui demande, pour qui (le siège, un département, une autre personne),
-       et d'où part la course (le siège ou un département) -->
+  <!-- Client à départements (back-office) : qui demande, pour qui (le siège, un département, une autre personne) ;
+       le départ (le siège ou un département) a sa carte à part -->
   <section class="card p-4 space-y-4">
     <h3 class="font-semibold">La demande</h3>
     <div v-if="settings.requested_by !== 'off'">
@@ -26,23 +26,32 @@
       </div>
       <p v-if="errors.to_department_id" class="field-error">{{ errors.to_department_id[0] }}</p>
     </div>
-    <div>
-      <label class="label" for="dep-from">Départ : d'où part la course ?<span v-if="startRequired"> *</span></label>
-      <select id="dep-from" v-model="form.department_id" class="input" :required="startRequired">
-        <option v-if="!senderRequired" :value="null" :disabled="!!form.to_headquarters">Le siège{{ form.to_headquarters ? ' (c\'est la destination)' : '' }}</option>
-        <option v-else :value="null" disabled>Choisir…</option>
+  </section>
+
+  <!-- Départ : le siège ou un département (ventilation de la facture et des quotas) -->
+  <section class="card p-4 space-y-3">
+    <h3 class="font-semibold">Départ</h3>
+    <p class="label">D'où part la course ?<span v-if="settings.required || form.to_headquarters"> *</span></p>
+    <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Départ de la course">
+      <button type="button" role="radio" :aria-checked="startKind === 'hq'" :disabled="!!form.to_headquarters" :class="[chip(startKind === 'hq'), 'disabled:opacity-45']" @click="startKind = 'hq'">Le siège{{ form.to_headquarters ? ' (c\'est la destination)' : '' }}</button>
+      <button type="button" role="radio" :aria-checked="startKind === 'department'" :disabled="!senders.length" :class="[chip(startKind === 'department'), 'disabled:opacity-45']" @click="startKind = 'department'">Un département</button>
+    </div>
+    <div v-if="startKind === 'department'">
+      <label class="label" for="dep-from">Département de départ *</label>
+      <select id="dep-from" v-model="form.department_id" class="input" required>
+        <option :value="null" disabled>Choisir…</option>
         <option v-for="d in senders" :key="d.id" :value="d.id" :disabled="d.id === form.to_department_id">{{ d.label }}{{ quotaText(d) }}</option>
       </select>
       <p v-if="sender?.location" class="mt-1 text-xs text-slate-600"><Icone nom="entreprise" taille="petite" class="inline align-text-bottom" /> {{ sender.location }}<template v-if="sender.own_address"> · collecte à son adresse ({{ sender.pickup_zone_name }})</template></p>
-      <p v-if="form.to_headquarters && !form.department_id" class="mt-1 text-xs text-amber-700">Pour aller au siège, la course part d'un département : choisissez-le.</p>
-      <p v-if="errors.department_id" class="field-error">{{ errors.department_id[0] }}</p>
     </div>
+    <p v-if="!startKind && (settings.required || scope)" class="text-xs text-amber-700">Choisissez le départ : le siège ou un département.</p>
+    <p v-if="errors.department_id" class="field-error">{{ errors.department_id[0] }}</p>
   </section>
 </template>
 
 <script setup>
 import Icone from '../ui/Icone.vue'
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps({
   form: { type: Object, required: true },
@@ -68,16 +77,25 @@ const KINDS = [
 
 watch(kind, (k) => {
   Object.assign(props.form, { to_headquarters: k === 'hq' ? true : null, to_department_id: k === 'department' ? props.form.to_department_id : null })
-  // Vers le siège : la course part d'un département (le seul possible, choisi d'office)
-  if (k === 'hq' && !props.form.department_id && props.senders.length === 1) props.form.department_id = props.senders[0].id
 })
 
-// Départ : le siège ou un département. Pas le siège quand le département est obligatoire ou que le compte est
-// rattaché à des départements ; un département obligatoire pour aller au siège
+// Départ : le siège (possible pour tous, employés compris) ou un département. On ne part pas de là où l'on va :
+// vers le siège, d'un département
 const senderRequired = computed(() => !!props.settings.required || !!props.scope)
-const startRequired = computed(() => senderRequired.value || !!props.form.to_headquarters)
+const startKind = ref(props.form.department_id ? 'department' : (props.form.from_headquarters ? 'hq' : null))
+watch(startKind, (k) => {
+  props.form.from_headquarters = k === 'hq' ? true : null
+  if (k !== 'department') props.form.department_id = null
+  else if (!props.form.department_id && props.senders.length === 1) props.form.department_id = props.senders[0].id
+})
+// Départ proposé d'office : le seul département possible (obligatoire ou employé rattaché), sinon le siège quand
+// le départ n'est pas obligatoire
 watch(() => props.senders, (list) => {
-  if (list.length === 1 && !props.form.department_id && senderRequired.value) props.form.department_id = list[0].id
   if (props.form.department_id && !list.some((d) => d.id === props.form.department_id)) props.form.department_id = null
+  if (startKind.value === 'department' && !props.form.department_id && !list.length) startKind.value = null
+  if (startKind.value) return
+  if (list.length === 1 && senderRequired.value) startKind.value = 'department'
+  else if (!senderRequired.value) startKind.value = 'hq'
 }, { immediate: true })
+watch(() => props.form.to_headquarters, (hq) => { if (hq && startKind.value === 'hq') startKind.value = props.senders.length ? 'department' : null })
 </script>

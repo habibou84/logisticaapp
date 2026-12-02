@@ -151,8 +151,10 @@ class Departments
         $scope = $this->scopeFor($actor);
         $allowed = $scope === null ? $departments : $departments->whereIn('id', $scope)->values();
 
-        $id = $data['department_id'] ?? null;
-        if (($id === null || $id === '') && $allowed->count() === 1 && ($settings['required'] || $scope !== null)) {
+        // Départ : le siège (from_headquarters, possible pour tous, employés compris) ou un département
+        $fromHeadquarters = filter_var($data['from_headquarters'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $id = $fromHeadquarters ? null : ($data['department_id'] ?? null);
+        if (! $fromHeadquarters && ($id === null || $id === '') && $allowed->count() === 1 && ($settings['required'] || $scope !== null)) {
             $id = $allowed->first()->id;
         }
         $department = $id !== null && $id !== '' ? $allowed->firstWhere('id', (int) $id) : null;
@@ -161,8 +163,8 @@ class Departments
                 ? 'Vous ne pouvez commander que pour votre département.'
                 : 'Ce département n\'existe pas ou n\'est plus actif.', 'department_id');
         }
-        if ($department === null && ($settings['required'] || $scope !== null)) {
-            throw new BusinessRuleException('Choisissez le départ de la course : le département d\'où elle part.', 'department_id');
+        if ($department === null && ! $fromHeadquarters && ($settings['required'] || $scope !== null)) {
+            throw new BusinessRuleException('Choisissez le départ de la course : le siège ou un département.', 'department_id');
         }
         $data['department_id'] = $department?->id;
 

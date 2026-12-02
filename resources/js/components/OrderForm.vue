@@ -450,6 +450,7 @@ const form = reactive({
   declared_value: null,
   // Départements du client : qui envoie, vers lequel (courrier interne), qui a demandé
   department_id: null,
+  from_headquarters: null,
   to_department_id: null,
   to_headquarters: null,
   requested_by: '',
@@ -761,7 +762,7 @@ function pickRecipient(r) {
 // Après « Enregistrer et nouvelle » : formulaire vidé, client gardé
 const blank = { ...form }
 function reset() {
-  Object.assign(form, { ...blank, merchant_id: form.merchant_id, activity: form.activity, billing_plan_id: form.billing_plan_id, shipment_type: form.shipment_type, delivery_delay: form.delivery_delay, department_id: form.department_id, requested_by: form.requested_by, destination_id: null, fee_payer: billingPlan.value ? 'merchant' : null })
+  Object.assign(form, { ...blank, merchant_id: form.merchant_id, activity: form.activity, billing_plan_id: form.billing_plan_id, shipment_type: form.shipment_type, delivery_delay: form.delivery_delay, department_id: form.department_id, from_headquarters: form.from_headquarters, requested_by: form.requested_by, destination_id: null, fee_payer: billingPlan.value ? 'merchant' : null })
   form.shipment_quantity = shipmentContents.value[0]?.quantity ?? 1
   recipientKind.value = 'person'
   items.value = []

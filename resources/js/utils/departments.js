@@ -13,7 +13,7 @@ export const FORFAIT_SPLITS = {
 
 // Réglages, dans l'ordre d'affichage : clé, type (bool, level, invoice, forfait), libellé, précision
 export const DEPARTMENT_OPTIONS = [
-  { group: 'Sur la course', key: 'required', type: 'bool', label: 'Département obligatoire sur chaque course', hint: 'Un employé rattaché à un seul département n\'a pas à le choisir.' },
+  { group: 'Sur la course', key: 'required', type: 'bool', label: 'Départ obligatoire sur chaque course : le siège ou un département', hint: 'Un employé rattaché à un seul département le trouve déjà choisi ; il peut prendre le siège.' },
   { group: 'Sur la course', key: 'requested_by', type: 'level', label: '« Demandé par » (nom de la personne)' },
   { group: 'Comptes', key: 'staff_own_only', type: 'bool', label: 'Chaque employé ne voit et ne commande que pour ses départements', hint: 'Le gérant du client voit tout.' },
   { group: 'Comptes', key: 'client_manages', type: 'bool', label: 'Le gérant du client gère ses départements et ses employés', hint: 'Dans son application ; sinon seulement l\'agence.' },
