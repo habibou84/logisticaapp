@@ -1,5 +1,5 @@
 <template>
-  <!-- Client à départements (back-office) : qui demande, pour qui (le siège, une autre personne, un département) ;
+  <!-- Client à départements (back-office) : qui demande, pour qui (le siège, un département, une autre personne) ;
        le département qui envoie n'est demandé, en dernier, que s'il ne se déduit pas du compte -->
   <section v-if="visible" class="card p-4 space-y-4">
     <h3 class="font-semibold">La demande</h3>
@@ -51,7 +51,7 @@ const props = defineProps({
   scope: { type: Array, default: null },
   errors: { type: Object, default: () => ({}) },
 })
-// Pour qui : 'person' (destinataire et annuaire), 'hq' (le siège) ou 'department'
+// Pour qui : 'hq' (le siège), 'department' ou 'person' (destinataire et annuaire)
 const kind = defineModel('kind', { type: String, default: 'person' })
 
 const sender = computed(() => props.all.find((d) => d.id === props.form.department_id))
@@ -61,8 +61,8 @@ const chip = (on) => ['rounded-full px-3 py-1 text-sm ring-1', on ? 'bg-slate-90
 const quotaText = (d) => (d.usage?.quota ? ` · ${d.usage.used}/${d.usage.quota} ce mois` : '')
 const kinds = computed(() => [
   { value: 'hq', label: 'Le siège' },
-  { value: 'person', label: 'Une autre personne' },
   ...(props.all.length > 1 || !props.form.department_id ? [{ value: 'department', label: 'Un département' }] : []),
+  { value: 'person', label: 'Une autre personne' },
 ])
 
 watch(kind, (k) => Object.assign(props.form, { to_headquarters: k === 'hq' ? true : null, to_department_id: k === 'department' ? props.form.to_department_id : null }))

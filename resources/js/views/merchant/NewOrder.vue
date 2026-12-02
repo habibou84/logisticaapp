@@ -47,7 +47,7 @@
 
     <!-- Le reste de la course une fois l'activité connue -->
     <template v-if="form.activity">
-      <!-- Client à départements : qui demande, pour qui (le siège, une autre personne, un département) ;
+      <!-- Client à départements : qui demande, pour qui (le siège, un département, une autre personne) ;
            le département qui envoie n'est demandé, en dernier, que s'il ne se déduit pas du compte -->
       <section v-if="billed && departments.all.value.length && showRequestCard" id="step-department" class="m-card p-4 space-y-4" aria-label="La demande">
         <div v-if="departments.settings.value.requested_by !== 'off'">
@@ -426,7 +426,7 @@ watch(directory, (v) => { if (!v && destination.value) { destination.value = nul
 // Départements du client (distribution, MAD)
 const departments = useDepartments(computed(() => auth.user?.merchant_id), { mine: true })
 const hasDepartments = computed(() => billed.value && departments.all.value.length > 0)
-// Pour qui : une autre personne (destinataire et annuaire), le siège, ou un autre département
+// Pour qui : le siège, un autre département, ou une autre personne (destinataire et annuaire)
 const recipientKind = ref('person')
 const internal = computed(() => recipientKind.value !== 'person')
 watch(() => [form.activity, departments.all.value.length], () => {
@@ -437,8 +437,8 @@ const targetChoices = computed(() => departments.all.value.filter((d) => d.id !=
   .map((d) => ({ value: d.id, label: d.label, icon: 'entreprise', description: d.location || d.manager_name || '' })))
 const kindChoices = computed(() => [
   { value: 'hq', label: 'Le siège', icon: 'entreprise' },
-  { value: 'person', label: 'Une autre personne', icon: 'client' },
   ...(departments.all.value.length > 1 || !form.department_id ? [{ value: 'department', label: 'Un département', icon: 'utilisateurs' }] : []),
+  { value: 'person', label: 'Une autre personne', icon: 'client' },
 ])
 watch(recipientKind, (k) => Object.assign(form, { to_headquarters: k === 'hq' ? true : null, to_department_id: k === 'department' ? form.to_department_id : null }))
 // Département qui envoie : demandé seulement quand il en faut un (département obligatoire, envoi au siège)
