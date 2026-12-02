@@ -47,8 +47,21 @@
 
     <!-- Le reste de la course une fois l'activité connue -->
     <template v-if="form.activity">
+      <!-- Départ en premier : le siège ou un département (ventilation de la facture et des quotas) -->
+      <section v-if="billed && departments.all.value.length" id="step-start" class="m-card p-4 space-y-3" aria-labelledby="step-start-title">
+        <h2 id="step-start-title" class="m-step"><ColorIcon name="departement" :size="34" />Départ</h2>
+        <p class="m-label">D'où part la course ?</p>
+        <ChoiceChips v-model="startKind" :options="startKinds" :columns="2" label="Départ de la course" />
+        <div v-if="startKind === 'department'">
+          <ChoiceChips v-model="form.department_id" :options="startChoices" :columns="1" label="Département de départ" />
+        </div>
+        <p v-if="sender?.usage?.quota && sender.usage.percent >= 80" :class="['rounded-xl px-3 py-2 text-sm', sender.usage.percent >= 100 ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900']">
+          Quota du mois {{ sender.usage.percent >= 100 ? 'atteint' : `utilisé à ${sender.usage.percent} %` }} pour {{ sender.label }} : {{ sender.usage.used }} envois sur {{ sender.usage.quota }}.
+        </p>
+      </section>
+
       <!-- Client à départements : qui demande, pour qui (le siège, un département, une autre personne) ;
-           le départ a sa carte à part, juste après -->
+           juste après la carte Départ -->
       <section v-if="billed && departments.all.value.length" id="step-department" class="m-card p-4 space-y-4" aria-label="La demande">
         <div v-if="departments.settings.value.requested_by !== 'off'">
           <label class="m-label" for="requested-by">Demandé par <span v-if="departments.settings.value.requested_by === 'required'" class="text-red-600">*</span><span v-else class="font-normal text-slate-600">(facultatif)</span></label>
@@ -62,19 +75,6 @@
             <p v-else class="text-sm text-amber-800">Aucun autre département que celui d'où part la course.</p>
           </div>
         </div>
-      </section>
-
-      <!-- Départ : le siège ou un département (ventilation de la facture et des quotas) -->
-      <section v-if="billed && departments.all.value.length" id="step-start" class="m-card p-4 space-y-3" aria-labelledby="step-start-title">
-        <h2 id="step-start-title" class="m-step"><ColorIcon name="departement" :size="34" />Départ</h2>
-        <p class="m-label">D'où part la course ?</p>
-        <ChoiceChips v-model="startKind" :options="startKinds" :columns="2" label="Départ de la course" />
-        <div v-if="startKind === 'department'">
-          <ChoiceChips v-model="form.department_id" :options="startChoices" :columns="1" label="Département de départ" />
-        </div>
-        <p v-if="sender?.usage?.quota && sender.usage.percent >= 80" :class="['rounded-xl px-3 py-2 text-sm', sender.usage.percent >= 100 ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900']">
-          Quota du mois {{ sender.usage.percent >= 100 ? 'atteint' : `utilisé à ${sender.usage.percent} %` }} pour {{ sender.label }} : {{ sender.usage.used }} envois sur {{ sender.usage.quota }}.
-        </p>
       </section>
 
       <!-- Message WhatsApp collé : e-commerce seulement (pas la distribution ni la MAD) -->

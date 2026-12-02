@@ -1,4 +1,24 @@
 <template>
+  <!-- Départ en premier : le siège ou un département (ventilation de la facture et des quotas) -->
+  <section class="card p-4 space-y-3">
+    <h3 class="font-semibold">Départ</h3>
+    <p class="label">D'où part la course ?<span v-if="settings.required || form.to_headquarters"> *</span></p>
+    <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Départ de la course">
+      <button type="button" role="radio" :aria-checked="startKind === 'hq'" :disabled="!!form.to_headquarters" :class="[chip(startKind === 'hq'), 'disabled:opacity-45']" @click="startKind = 'hq'">Le siège{{ form.to_headquarters ? ' (c\'est la destination)' : '' }}</button>
+      <button type="button" role="radio" :aria-checked="startKind === 'department'" :disabled="!senders.length" :class="[chip(startKind === 'department'), 'disabled:opacity-45']" @click="startKind = 'department'">Un département</button>
+    </div>
+    <div v-if="startKind === 'department'">
+      <label class="label" for="dep-from">Département de départ *</label>
+      <select id="dep-from" v-model="form.department_id" class="input" required>
+        <option :value="null" disabled>Choisir…</option>
+        <option v-for="d in senders" :key="d.id" :value="d.id" :disabled="d.id === form.to_department_id">{{ d.label }}{{ quotaText(d) }}</option>
+      </select>
+      <p v-if="sender?.location" class="mt-1 text-xs text-slate-600"><Icone nom="entreprise" taille="petite" class="inline align-text-bottom" /> {{ sender.location }}<template v-if="sender.own_address"> · collecte à son adresse ({{ sender.pickup_zone_name }})</template></p>
+    </div>
+    <p v-if="!startKind && (settings.required || scope)" class="text-xs text-amber-700">Choisissez le départ : le siège ou un département.</p>
+    <p v-if="errors.department_id" class="field-error">{{ errors.department_id[0] }}</p>
+  </section>
+
   <!-- Client à départements (back-office) : qui demande, pour qui (le siège, un département, une autre personne) ;
        le départ (le siège ou un département) a sa carte à part -->
   <section class="card p-4 space-y-4">
@@ -26,26 +46,6 @@
       </div>
       <p v-if="errors.to_department_id" class="field-error">{{ errors.to_department_id[0] }}</p>
     </div>
-  </section>
-
-  <!-- Départ : le siège ou un département (ventilation de la facture et des quotas) -->
-  <section class="card p-4 space-y-3">
-    <h3 class="font-semibold">Départ</h3>
-    <p class="label">D'où part la course ?<span v-if="settings.required || form.to_headquarters"> *</span></p>
-    <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Départ de la course">
-      <button type="button" role="radio" :aria-checked="startKind === 'hq'" :disabled="!!form.to_headquarters" :class="[chip(startKind === 'hq'), 'disabled:opacity-45']" @click="startKind = 'hq'">Le siège{{ form.to_headquarters ? ' (c\'est la destination)' : '' }}</button>
-      <button type="button" role="radio" :aria-checked="startKind === 'department'" :disabled="!senders.length" :class="[chip(startKind === 'department'), 'disabled:opacity-45']" @click="startKind = 'department'">Un département</button>
-    </div>
-    <div v-if="startKind === 'department'">
-      <label class="label" for="dep-from">Département de départ *</label>
-      <select id="dep-from" v-model="form.department_id" class="input" required>
-        <option :value="null" disabled>Choisir…</option>
-        <option v-for="d in senders" :key="d.id" :value="d.id" :disabled="d.id === form.to_department_id">{{ d.label }}{{ quotaText(d) }}</option>
-      </select>
-      <p v-if="sender?.location" class="mt-1 text-xs text-slate-600"><Icone nom="entreprise" taille="petite" class="inline align-text-bottom" /> {{ sender.location }}<template v-if="sender.own_address"> · collecte à son adresse ({{ sender.pickup_zone_name }})</template></p>
-    </div>
-    <p v-if="!startKind && (settings.required || scope)" class="text-xs text-amber-700">Choisissez le départ : le siège ou un département.</p>
-    <p v-if="errors.department_id" class="field-error">{{ errors.department_id[0] }}</p>
   </section>
 </template>
 
