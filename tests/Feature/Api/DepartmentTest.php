@@ -174,6 +174,14 @@ class DepartmentTest extends TestCase
         $this->order($this->merchantUser, ['to_headquarters' => false, 'recipient_phone' => null])->assertUnprocessable()->assertJsonValidationErrors('recipient_phone');
         // Département facultatif et un seul : la course peut partir du siège, sans département
         $this->order($this->merchantUser)->assertCreated()->assertJsonPath('data.department', null);
+
+        // Le siège et un département sont toujours proposés comme destination, même avec l'ancien réglage
+        // « courrier interne » désactivé
+        Sanctum::actingAs($this->admin);
+        $this->putJson("/api/v1/merchants/{$this->merchant->id}/department-settings", ['department_settings' => ['internal_mail' => false, 'required' => false]])->assertOk();
+        $this->order($this->merchantUser, ['department_id' => $agency->id, 'to_headquarters' => true, 'recipient_phone' => null, 'delivery_zone_id' => null])->assertCreated();
+        $this->order($this->merchantUser, ['to_department_id' => $agency->id, 'recipient_phone' => null, 'delivery_zone_id' => null])->assertCreated()
+            ->assertJsonPath('data.department', null);
     }
 
     public function test_employees_order_and_see_only_for_their_departments(): void
