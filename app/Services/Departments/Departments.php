@@ -162,7 +162,7 @@ class Departments
                 : 'Ce département n\'existe pas ou n\'est plus actif.', 'department_id');
         }
         if ($department === null && ($settings['required'] || $scope !== null)) {
-            throw new BusinessRuleException('Choisissez le département qui envoie la course.', 'department_id');
+            throw new BusinessRuleException('Choisissez le départ de la course : le département d\'où elle part.', 'department_id');
         }
         $data['department_id'] = $department?->id;
 
@@ -184,19 +184,14 @@ class Departments
             $data['pickup_phone'] ??= $department->phone;
         }
 
-        // Courrier interne : vers un autre département du client, ou vers le siège
+        // Courrier interne (toujours proposé : le siège, un département ou une autre personne) : vers un autre
+        // département du client, ou vers le siège
         $to = $data['to_department_id'] ?? null;
         $toHeadquarters = ($to === null || $to === '') && filter_var($data['to_headquarters'] ?? false, FILTER_VALIDATE_BOOLEAN);
-        if ($toHeadquarters && ! $settings['internal_mail']) {
-            throw new BusinessRuleException('Le courrier interne n\'est pas ouvert pour ce client.', 'to_department_id');
-        }
         if ($toHeadquarters && $department === null) {
-            throw new BusinessRuleException('Choisissez le département qui envoie au siège.', 'department_id');
+            throw new BusinessRuleException('Pour aller au siège, choisissez le département d\'où part la course.', 'department_id');
         }
         if ($to !== null && $to !== '') {
-            if (! $settings['internal_mail']) {
-                throw new BusinessRuleException('Le courrier interne n\'est pas ouvert pour ce client.', 'to_department_id');
-            }
             $target = $departments->firstWhere('id', (int) $to)
                 ?? throw new BusinessRuleException('Ce département destinataire n\'existe pas ou n\'est plus actif.', 'to_department_id');
             if ($department && $target->id === $department->id) {
