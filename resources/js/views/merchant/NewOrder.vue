@@ -298,8 +298,10 @@
       <!-- Prix en direct et envoi -->
       <div v-show="!keyboardOpen" class="fixed bottom-0 inset-x-0 z-20 bg-white/95 backdrop-blur border-t border-slate-200 pb-safe shadow-[0_-6px_18px_rgba(15,23,42,0.06)]">
         <div class="mx-auto max-w-lg px-4 pt-3 pb-3 space-y-2">
-          <!-- Distribution, MAD : comment la course sera facturée, et le forfait du mois -->
-          <div v-if="billed && quote?.billing" class="text-sm space-y-0.5">
+          <!-- Distribution : pas de détail du prix au-dessus du bouton (seulement une erreur éventuelle) -->
+          <p v-if="form.activity === 'distribution'" v-show="quoteError" class="text-sm text-red-600">{{ quoteError }}</p>
+          <!-- MAD : comment la course sera facturée, et le forfait du mois -->
+          <div v-else-if="billed && quote?.billing" class="text-sm space-y-0.5">
             <!-- Plusieurs types d'envoi : une ligne par type, chacune avec sa règle -->
             <div v-for="l in quote.billing.lines || []" :key="l.type" class="flex justify-between gap-3">
               <span class="text-slate-600">{{ contentLabel(l.type, l.quantity) }} · {{ l.label }}</span>
