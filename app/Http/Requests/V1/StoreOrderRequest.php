@@ -68,6 +68,8 @@ class StoreOrderRequest extends FormRequest
             'department_id' => ['nullable', 'integer'],
             'to_department_id' => ['nullable', 'integer'],
             'to_headquarters' => ['nullable', 'boolean'],
+            // Départ du siège (aucun département), même quand le département est obligatoire ou pour un employé
+            'from_headquarters' => ['nullable', 'boolean'],
             'requested_by' => ['nullable', 'string', 'max:120'],
             // Destination choisie dans l'annuaire (remplit ce qui manque)
             'destination_id' => ['nullable', 'integer'],

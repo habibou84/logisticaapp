@@ -204,7 +204,8 @@ class OrderNotifier
             ->filter(function (User $user) use ($departments, $order) {
                 $scope = $departments->scopeFor($user);
 
-                return $scope === null || in_array((int) $order->department_id, $scope, true) || in_array((int) $order->to_department_id, $scope, true);
+                return $scope === null || in_array((int) $order->department_id, $scope, true) || in_array((int) $order->to_department_id, $scope, true)
+                    || (int) $order->created_by === $user->id;
             })->values();
     }
 

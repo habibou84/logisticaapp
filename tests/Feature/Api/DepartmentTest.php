@@ -209,6 +209,30 @@ class DepartmentTest extends TestCase
         $this->getJson("/api/v1/orders/{$other}")->assertOk();
     }
 
+    public function test_the_course_can_leave_from_the_headquarters_even_for_an_employee(): void
+    {
+        $finance = $this->department(['name' => 'Finance']);
+        $this->department(['name' => 'Marketing']);
+        $staff = $this->staff([$finance]);
+
+        // Départ obligatoire (réglage par défaut) : le siège est un départ, pour l'employé aussi
+        $id = $this->order($staff, ['from_headquarters' => true])->assertCreated()->assertJsonPath('data.department', null)->json('data.id');
+        // Il voit la course qu'il a créée, partie du siège
+        Sanctum::actingAs($staff);
+        $this->getJson("/api/v1/orders/{$id}")->assertOk();
+        $this->assertContains($id, collect($this->getJson('/api/v1/orders')->assertOk()->json('data'))->pluck('id')->all());
+
+        // Sans départ choisi, le gérant doit le dire (plusieurs départements)
+        $this->order($this->merchantUser)->assertUnprocessable()->assertJsonValidationErrors('department_id');
+        $this->order($this->merchantUser, ['from_headquarters' => true])->assertCreated();
+        // Du siège au siège : refusé
+        $this->order($this->merchantUser, ['from_headquarters' => true, 'to_headquarters' => true, 'recipient_phone' => null, 'delivery_zone_id' => null])
+            ->assertUnprocessable()->assertJsonValidationErrors('department_id');
+        // Du siège vers un département
+        $this->order($staff, ['from_headquarters' => true, 'to_department_id' => $finance->id, 'recipient_phone' => null, 'delivery_zone_id' => null])
+            ->assertCreated()->assertJsonPath('data.department', null);
+    }
+
     public function test_department_quotas_warn_then_block_if_wanted(): void
     {
         $finance = $this->department(['name' => 'Finance', 'monthly_quota' => 5]);

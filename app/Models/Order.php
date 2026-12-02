@@ -665,11 +665,12 @@ class Order extends Model
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         if ($user->merchant_id !== null) {
-            // Employé limité à ses départements : les courses qu'ils envoient ou reçoivent
+            // Employé limité à ses départements : les courses qu'ils envoient ou reçoivent, et celles qu'il a créées
+            // (parties du siège, par exemple)
             $departments = app(Departments::class)->scopeFor($user);
 
             return $query->where('merchant_id', $user->merchant_id)
-                ->when($departments !== null, fn ($q) => $q->where(fn ($q) => $q->whereIn('department_id', $departments)->orWhereIn('to_department_id', $departments)));
+                ->when($departments !== null, fn ($q) => $q->where(fn ($q) => $q->whereIn('department_id', $departments)->orWhereIn('to_department_id', $departments)->orWhere('created_by', $user->id)));
         }
 
         if ($user->isCourier()) {
