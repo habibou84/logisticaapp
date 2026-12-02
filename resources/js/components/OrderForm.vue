@@ -36,7 +36,7 @@
       </section>
 
       <!-- Client à départements (distribution, MAD) : qui envoie, vers qui -->
-      <DepartmentFields v-if="billed && departments.all.value.length" :form="form" :all="departments.all.value" :senders="departments.senders.value" :settings="departments.settings.value" :errors="errors" />
+      <DepartmentFields v-if="billed && departments.all.value.length" :form="form" :all="departments.all.value" :senders="departments.senders.value" :settings="departments.settings.value" :scope="departments.scope.value" :errors="errors" v-model:kind="recipientKind" />
 
       <PasteMessage v-if="!internalMail" :merchant-id="merchantId" @parsed="applyParsed" />
 
@@ -558,7 +558,8 @@ function pickDestination(d) {
 }
 watch(directory, (v) => { if (!v && destination.value) { destination.value = null; form.destination_id = null } })
 // Courrier interne : vers un autre département ou vers le siège
-const internalMail = computed(() => !!form.to_department_id || !!form.to_headquarters)
+const recipientKind = ref('person')
+const internalMail = computed(() => recipientKind.value !== 'person')
 const departments = useDepartments(computed(() => (isMerchant.value ? auth.user.merchant_id : form.merchant_id)), { mine: isMerchant.value })
 const client = computed(() => (isMerchant.value ? auth.user?.merchant : merchants.value.find((m) => m.id === form.merchant_id)) || null)
 const activityChoices = computed(() => {
@@ -608,6 +609,10 @@ watch([lots, contractPlan], () => {
 const billingPlan = computed(() => lots.value.find((l) => l.id === form.billing_plan_id) || contractPlan.value)
 // Distribution, MAD : rien à encaisser (pas de montant, frais sur la facture du mois)
 const billed = computed(() => !!form.activity && form.activity !== 'ecommerce')
+// Autre client, autre activité ou client sans départements : retour à « Une autre personne »
+watch(() => [form.merchant_id, form.activity, departments.all.value.length], () => {
+  if (!billed.value || !departments.all.value.length) recipientKind.value = 'person'
+})
 // Types d'envoi remis ensemble (chèque, pli, colis) : le premier donne le type de la course
 const SHIPMENT_ORDER = ['cheque', 'pli', 'colis']
 const shipmentTypes = ref([])
@@ -768,6 +773,7 @@ const blank = { ...form }
 function reset() {
   Object.assign(form, { ...blank, merchant_id: form.merchant_id, activity: form.activity, billing_plan_id: form.billing_plan_id, shipment_type: form.shipment_type, delivery_delay: form.delivery_delay, department_id: form.department_id, requested_by: form.requested_by, destination_id: null, fee_payer: billingPlan.value ? 'merchant' : null })
   form.shipment_quantity = shipmentContents.value[0]?.quantity ?? 1
+  recipientKind.value = 'person'
   items.value = []
   destination.value = null
   zoneChoices.value = []

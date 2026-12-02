@@ -47,29 +47,27 @@
 
     <!-- Le reste de la course une fois l'activité connue -->
     <template v-if="form.activity">
-      <!-- Client à départements : qui envoie, et vers qui (personne extérieure ou autre département) -->
-      <section v-if="billed && departments.all.value.length" id="step-department" class="m-card p-4 space-y-4" aria-labelledby="step-dep">
-        <h2 id="step-dep" class="m-step"><ColorIcon name="departement" :size="34" />Le département</h2>
-        <div v-if="departments.senders.value.length > 1 || !departments.settings.value.required">
-          <p class="m-label">Qui envoie ? <span v-if="departments.settings.value.required" class="text-red-600">*</span></p>
-          <ChoiceChips v-model="form.department_id" :options="senderChoices" :columns="senderChoices.length > 3 ? 1 : 2" label="Département qui envoie" />
-        </div>
-        <p v-else-if="sender" class="text-sm"><Icone nom="entreprise" taille="petite" class="inline align-[-0.15em]" /> <strong>{{ sender.label }}</strong><span v-if="sender.usage?.quota" class="text-slate-600"> · {{ sender.usage.used }}/{{ sender.usage.quota }} envois ce mois</span></p>
-        <p v-if="sender?.usage?.quota && sender.usage.percent >= 80" :class="['rounded-xl px-3 py-2 text-sm', sender.usage.percent >= 100 ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900']">
-          Quota du mois {{ sender.usage.percent >= 100 ? 'atteint' : `utilisé à ${sender.usage.percent} %` }} : {{ sender.usage.used }} envois sur {{ sender.usage.quota }}.
-        </p>
+      <!-- Client à départements : qui demande, pour qui (le siège, une autre personne, un département) ;
+           le département qui envoie n'est demandé, en dernier, que s'il ne se déduit pas du compte -->
+      <section v-if="billed && departments.all.value.length && showRequestCard" id="step-department" class="m-card p-4 space-y-4" aria-label="La demande">
         <div v-if="departments.settings.value.requested_by !== 'off'">
           <label class="m-label" for="requested-by">Demandé par <span v-if="departments.settings.value.requested_by === 'required'" class="text-red-600">*</span><span v-else class="font-normal text-slate-600">(facultatif)</span></label>
           <input id="requested-by" v-model="form.requested_by" class="m-input" maxlength="120" autocomplete="jibiat-off" placeholder="Nom de la personne">
         </div>
         <div v-if="departments.settings.value.internal_mail">
           <p class="m-label">Pour qui ?</p>
-          <ChoiceChips v-model="internal" :options="[{ value: false, label: 'Une personne extérieure', icon: 'client' }, { value: true, label: departments.all.value.length > 1 ? 'Le siège ou un département' : 'Le siège', icon: 'entreprise', description: 'courrier interne' }]" :columns="2" label="Destinataire" />
-          <div v-if="internal" class="mt-3">
-            <ChoiceChips v-model="target" :options="targetChoices" :columns="1" label="Livrer à" />
-            <p v-if="form.to_headquarters && !form.department_id" class="mt-2 text-sm text-amber-800">Choisissez le département qui envoie.</p>
+          <ChoiceChips v-model="recipientKind" :options="kindChoices" :columns="1" label="Pour qui" />
+          <div v-if="recipientKind === 'department'" class="mt-3">
+            <ChoiceChips v-model="form.to_department_id" :options="targetChoices" :columns="1" label="Département destinataire" />
           </div>
         </div>
+        <div v-if="askSender">
+          <p class="m-label">Département qui envoie <span v-if="senderRequired" class="text-red-600">*</span></p>
+          <ChoiceChips v-model="form.department_id" :options="senderChoices" :columns="senderChoices.length > 3 ? 1 : 2" label="Département qui envoie" />
+        </div>
+        <p v-if="sender?.usage?.quota && sender.usage.percent >= 80" :class="['rounded-xl px-3 py-2 text-sm', sender.usage.percent >= 100 ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900']">
+          Quota du mois {{ sender.usage.percent >= 100 ? 'atteint' : `utilisé à ${sender.usage.percent} %` }} pour {{ sender.label }} : {{ sender.usage.used }} envois sur {{ sender.usage.quota }}.
+        </p>
       </section>
 
       <PasteMessage v-if="!internal" mobile :start-open="route.query.coller === '1'" @parsed="applyParsed" />
@@ -428,28 +426,36 @@ watch(directory, (v) => { if (!v && destination.value) { destination.value = nul
 // Départements du client (distribution, MAD)
 const departments = useDepartments(computed(() => auth.user?.merchant_id), { mine: true })
 const hasDepartments = computed(() => billed.value && departments.all.value.length > 0)
-const internal = ref(false)
-const quotaHint = (d) => (d.usage?.quota ? `${d.usage.used}/${d.usage.quota} ce mois` : (d.location || ''))
-const senderChoices = computed(() => [
-  ...(departments.settings.value.required ? [] : [{ value: null, label: 'Le siège', icon: 'entreprise', description: 'aucun département' }]),
-  ...departments.senders.value.map((d) => ({ value: d.id, label: d.label, icon: 'entreprise', description: quotaHint(d) })),
-])
-const targetChoices = computed(() => [
-  { value: 'hq', label: 'Le siège', icon: 'entreprise', description: 'adresse et contact du compte' },
-  ...departments.all.value.filter((d) => d.id !== form.department_id)
-    .map((d) => ({ value: d.id, label: d.label, icon: 'entreprise', description: d.location || d.manager_name || '' })),
-])
-// Livrer à : le siège du client ou un autre département
-const target = computed({
-  get: () => (form.to_headquarters ? 'hq' : form.to_department_id),
-  set: (v) => Object.assign(form, { to_headquarters: v === 'hq' ? true : null, to_department_id: v === 'hq' ? null : v }),
+// Pour qui : une autre personne (destinataire et annuaire), le siège, ou un autre département
+const recipientKind = ref('person')
+const internal = computed(() => recipientKind.value !== 'person')
+watch(() => [form.activity, departments.all.value.length], () => {
+  if (!billed.value || !departments.all.value.length) recipientKind.value = 'person'
 })
+const quotaHint = (d) => (d.usage?.quota ? `${d.usage.used}/${d.usage.quota} ce mois` : (d.location || ''))
+const targetChoices = computed(() => departments.all.value.filter((d) => d.id !== form.department_id)
+  .map((d) => ({ value: d.id, label: d.label, icon: 'entreprise', description: d.location || d.manager_name || '' })))
+const kindChoices = computed(() => [
+  { value: 'hq', label: 'Le siège', icon: 'entreprise' },
+  { value: 'person', label: 'Une autre personne', icon: 'client' },
+  ...(departments.all.value.length > 1 || !form.department_id ? [{ value: 'department', label: 'Un département', icon: 'utilisateurs' }] : []),
+])
+watch(recipientKind, (k) => Object.assign(form, { to_headquarters: k === 'hq' ? true : null, to_department_id: k === 'department' ? form.to_department_id : null }))
+// Département qui envoie : demandé seulement quand il en faut un (département obligatoire, envoi au siège)
+// et qu'il ne se déduit pas du compte ; sinon la course part du siège ou du département de l'employé
+const senderChoices = computed(() => [
+  ...(senderRequired.value ? [] : [{ value: null, label: 'Le siège', icon: 'entreprise', description: 'aucun département' }]),
+  ...departments.senders.value.filter((d) => d.id !== form.to_department_id).map((d) => ({ value: d.id, label: d.label, icon: 'entreprise', description: quotaHint(d) })),
+])
+const senderRequired = computed(() => !!departments.settings.value.required || !!departments.scope.value || !!form.to_headquarters)
+const autoSender = computed(() => departments.senders.value.length === 1 && senderRequired.value)
+const askSender = computed(() => departments.senders.value.length > 1 && (senderRequired.value || !!form.department_id))
+const showRequestCard = computed(() => departments.settings.value.requested_by !== 'off' || departments.settings.value.internal_mail || askSender.value)
 const sender = computed(() => departments.all.value.find((d) => d.id === form.department_id))
-// Un seul département possible et obligatoire (ou l'employé n'en a qu'un) : choisi d'office ; sinon on peut envoyer depuis le siège
-watch(() => departments.senders.value, (list) => {
-  if (list.length === 1 && !form.department_id && (departments.settings.value.required || departments.scope.value)) form.department_id = list[0].id
+// Un seul département possible et obligatoire (ou l'employé n'en a qu'un, ou envoi au siège) : choisi d'office
+watch([() => departments.senders.value, autoSender], ([list]) => {
+  if (autoSender.value && !form.department_id) form.department_id = list[0].id
 }, { immediate: true })
-watch(internal, (v) => { if (!v) Object.assign(form, { to_department_id: null, to_headquarters: null }) })
 // Types d'envoi remis ensemble (chèque, pli, colis) : le premier donne le type de la course ;
 // distribution, une course par type ; MAD, une seule course
 const SHIPMENT_ORDER = ['cheque', 'pli', 'colis']
@@ -704,7 +710,7 @@ function validate() {
     [billed.value && !plan.value, 'step-shipment', `Aucune formule ${activityLabel(form.activity)} en cours : contactez l'agence pour l'ouvrir.`],
     [hasDepartments.value && departments.settings.value.required && !form.department_id, 'step-department', 'Choisissez le département qui envoie la course.'],
     [hasDepartments.value && departments.settings.value.requested_by === 'required' && !form.requested_by?.trim(), 'step-department', 'Indiquez qui demande la course.'],
-    [internal.value && !form.to_department_id && !form.to_headquarters, 'step-department', 'Choisissez à qui livrer : le siège ou un département.'],
+    [recipientKind.value === 'department' && !form.to_department_id, 'step-department', 'Choisissez le département destinataire.'],
     [!!form.to_headquarters && !form.department_id, 'step-department', 'Choisissez le département qui envoie au siège.'],
     [missing.phone, 'phone', 'Indiquez le numéro de téléphone du destinataire.'],
     [missing.zone, 'zone-field', 'Choisissez la commune ou le quartier de livraison.'],
@@ -766,7 +772,7 @@ function reset() {
   // Types d'envoi gardés : la course suivante reprend le même envoi
   form.shipment_type = shipmentContents.value[0]?.type ?? null
   form.shipment_quantity = shipmentContents.value[0]?.quantity ?? 1
-  internal.value = false
+  recipientKind.value = 'person'
   pliChoice.value = ''
   pliOther.value = ''
   destination.value = null
