@@ -118,6 +118,24 @@ services:
     volumes:
       - whatsapp-qr:/app/.sessions
 
+  # Messages ordinaires par QR code : autre numéro, qui écrit aux clients et aux destinataires quand la
+  # connexion officielle (Meta) n'est pas branchée. WAHA gratuit = une session par conteneur, d'où ce second
+  # conteneur (http://whatsapp-qr-messages:3000, même clé). Session gardée dans le volume « whatsapp-qr-messages ».
+  whatsapp-qr-messages:
+    image: devlikeapro/waha:noweb-2026.10.1
+    restart: unless-stopped
+    environment:
+      WAHA_API_KEY: ${WHATSAPP_QR_API_KEY:-}
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      WAHA_PRINT_QR: "false"
+      WHATSAPP_DOWNLOAD_MEDIA: "false"
+      WAHA_LOG_LEVEL: warn
+      NODE_OPTIONS: --max-old-space-size=512
+    volumes:
+      - whatsapp-qr-messages:/app/.sessions
+
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -152,3 +170,5 @@ volumes:
   redis:
   # Session du WhatsApp des alertes (QR code)
   whatsapp-qr:
+  # Session du WhatsApp des messages ordinaires (QR code)
+  whatsapp-qr-messages:
