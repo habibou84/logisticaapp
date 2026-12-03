@@ -179,11 +179,16 @@ class OrderService
             if ($hub === null) {
                 $data['pickup_zone_id'] ??= $merchant->pickup_zone_id;
                 $data['pickup_address'] ??= $merchant->pickup_address;
-                $data['pickup_landmark'] ??= $merchant->pickup_landmark;
                 $data['pickup_contact_name'] ??= $merchant->contact_name ?? $merchant->business_name;
                 $data['pickup_phone'] ??= $merchant->phone;
-                $data['pickup_lat'] ??= $merchant->pickup_lat;
-                $data['pickup_lng'] ??= $merchant->pickup_lng;
+                // Repère et position GPS du client : seulement quand la course part de son adresse habituelle
+                $usual = (int) $data['pickup_zone_id'] === (int) $merchant->pickup_zone_id
+                    && trim((string) $data['pickup_address']) === trim((string) $merchant->pickup_address);
+                if ($usual) {
+                    $data['pickup_landmark'] ??= $merchant->pickup_landmark;
+                    $data['pickup_lat'] ??= $merchant->pickup_lat;
+                    $data['pickup_lng'] ??= $merchant->pickup_lng;
+                }
             }
 
             if ($data['pickup_zone_id'] === null) {

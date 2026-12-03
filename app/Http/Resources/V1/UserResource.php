@@ -66,6 +66,9 @@ class UserResource extends JsonResource
                 // Rappel dans l'application tant que le lieu de ramassage n'est pas localisé
                 'has_pickup_location' => $this->merchant->hasPickupLocation(),
                 'pickup_location_source' => $this->merchant->pickup_location_source,
+                // Départ proposé sur une nouvelle course e-commerce (modifiable)
+                'pickup_zone_id' => $this->merchant->pickup_zone_id,
+                'pickup_address' => $this->merchant->pickup_address,
             ] : null),
             'courier' => $this->whenLoaded('courier', fn () => $this->courier ? [
                 'id' => $this->courier->id,

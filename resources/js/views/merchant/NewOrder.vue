@@ -77,6 +77,29 @@
         </div>
       </section>
 
+      <!-- E-commerce : point de départ, l'adresse habituelle du client par défaut (modifiable) ;
+           articles pris à l'entrepôt : le colis part de l'entrepôt -->
+      <section v-if="!billed" id="step-pickup" class="m-card p-4 space-y-4" aria-labelledby="step-pickup-title">
+        <h2 id="step-pickup-title" class="m-step"><ColorIcon name="domicile" :size="34" />Départ</h2>
+        <p v-if="source" class="rounded-xl bg-blue-50 text-blue-900 text-sm p-3">
+          <Icone nom="depot" taille="petite" class="inline align-[-0.15em]" /> Le colis part de l'entrepôt <strong>{{ sourceName }}</strong> : pas de ramassage.
+        </p>
+        <template v-else>
+          <div>
+            <CommuneQuartier id="pzone" v-model="form.pickup_zone_id" :zones="zones" required commune-enough mobile stacked commune-label="Commune ou ville de départ" :input-class="['m-input', missing.pickup ? 'ring-2 ring-red-500' : '']" />
+          </div>
+          <div>
+            <label class="m-label" for="paddress">Adresse et repère</label>
+            <input id="paddress" v-model="form.pickup_address" autocomplete="jibiat-off" class="m-input" placeholder="Ex. : Cocody Angré, 8e tranche, face pharmacie">
+          </div>
+          <p v-if="pickupChanged" class="text-sm text-slate-600">
+            Autre adresse que la vôtre pour cette course.
+            <button type="button" class="tap font-semibold underline" @click="usePickupDefault">Reprendre mon adresse</button>
+          </p>
+          <p v-else-if="defaultPickup.zone" class="text-xs text-slate-500">Votre adresse habituelle : modifiable pour cette course.</p>
+        </template>
+      </section>
+
       <!-- Message WhatsApp collé : e-commerce seulement (pas la distribution ni la MAD) -->
       <PasteMessage v-if="!internal && !billed" mobile :start-open="route.query.coller === '1'" @parsed="applyParsed" />
 
@@ -409,6 +432,9 @@ const blank = () => ({
   recipient_phone2: '',
   delivery_zone_id: null,
   delivery_address: '',
+  // E-commerce : départ, l'adresse habituelle du client par défaut
+  pickup_zone_id: auth.user?.merchant?.pickup_zone_id ?? null,
+  pickup_address: auth.user?.merchant?.pickup_address || '',
   delivery_scheduled_date: null,
   items_amount: 0,
   // Aucun choix par défaut : le client doit indiquer qui paie la livraison
@@ -535,7 +561,16 @@ watch([() => form.activity, plan], (current, old) => {
 const showMore = ref(false)
 const showStock = ref(false)
 // Champs obligatoires oubliés, encadrés en rouge jusqu'à leur saisie
-const missing = reactive({ phone: false, zone: false, feePayer: false, date: false })
+const missing = reactive({ phone: false, zone: false, pickup: false, feePayer: false, date: false })
+// Départ (e-commerce) : l'adresse habituelle du client, modifiable pour une course
+const defaultPickup = computed(() => ({ zone: auth.user?.merchant?.pickup_zone_id ?? null, address: auth.user?.merchant?.pickup_address || '' }))
+const pickupChanged = computed(() => form.pickup_zone_id !== defaultPickup.value.zone || (form.pickup_address || '').trim() !== defaultPickup.value.address.trim())
+function usePickupDefault() {
+  form.pickup_zone_id = defaultPickup.value.zone
+  form.pickup_address = defaultPickup.value.address
+}
+// Compte rechargé après l'ouverture du formulaire : l'adresse habituelle arrive ensuite
+watch(() => defaultPickup.value.zone, (zone) => { if (zone && !form.pickup_zone_id && !form.pickup_address) usePickupDefault() })
 const zones = ref([])
 const suggestions = ref([])
 const quote = ref(null)
@@ -613,7 +648,7 @@ const shareLink = computed(() => {
 })
 
 // Tarif recalculé à chaque changement utile
-watch(() => [form.delivery_zone_id, form.is_express, form.is_fragile, form.activity, form.billing_plan_id, form.shipment_type, form.shipment_quantity, form.delivery_delay, form.weight_kg, JSON.stringify(shipmentContents.value)], fetchQuote)
+watch(() => [form.delivery_zone_id, form.pickup_zone_id, form.is_express, form.is_fragile, form.activity, form.billing_plan_id, form.shipment_type, form.shipment_quantity, form.delivery_delay, form.weight_kg, JSON.stringify(shipmentContents.value)], fetchQuote)
 
 async function fetchQuote() {
   quote.value = null
@@ -630,7 +665,7 @@ async function fetchQuote() {
       delivery_delay: form.delivery_delay || undefined,
       weight_kg: form.weight_kg || undefined,
       delivery_zone_id: form.delivery_zone_id,
-      pickup_zone_id: sourceZoneId.value || undefined,
+      pickup_zone_id: sourceZoneId.value || (!billed.value && form.pickup_zone_id) || undefined,
       is_express: form.is_express,
       is_fragile: form.is_fragile,
     })
@@ -712,6 +747,7 @@ function validate() {
   missing.phone = !internal.value && form.recipient_phone.replace(/\D/g, '').length < 8
   if (billed.value) form.fee_payer = 'merchant'
   missing.zone = !internal.value && !form.delivery_zone_id
+  missing.pickup = !billed.value && !source.value && !form.pickup_zone_id
   missing.feePayer = !form.fee_payer
   missing.date = !dateChosen.value
   const first = [
@@ -722,6 +758,7 @@ function validate() {
     [hasDepartments.value && departments.settings.value.requested_by === 'required' && !form.requested_by?.trim(), 'step-department', 'Indiquez qui demande la course.'],
     [recipientKind.value === 'department' && !form.to_department_id, 'step-department', 'Choisissez le département destinataire.'],
     [!!form.to_headquarters && !form.department_id, 'step-start', 'Pour aller au siège, choisissez le département d\'où part la course.'],
+    [missing.pickup, 'step-pickup', 'Choisissez la commune de départ de la course.'],
     [missing.phone, 'phone', 'Indiquez le numéro de téléphone du destinataire.'],
     [missing.zone, 'zone-field', 'Choisissez la commune ou le quartier de livraison.'],
     [source.value && !pickedItems.value.length, 'amount', 'Choisissez les articles à prendre à l\'entrepôt.'],
@@ -759,6 +796,11 @@ async function submit() {
     if (billed.value) delete payload.items_amount
     if (pickedItems.value.length && !billed.value) payload.items = pickedItems.value.map(({ product_id, quantity, unit_price }) => ({ product_id, quantity, unit_price }))
     if (source.value) payload.pickup_hub_id = source.value
+    // Départ saisi : e-commerce, hors entrepôt ; sinon l'adresse du client ou du département (serveur)
+    if (billed.value || source.value) {
+      delete payload.pickup_zone_id
+      delete payload.pickup_address
+    }
     // Plusieurs types remis ensemble : une seule course, avec le détail des envois
     if (billed.value && shipmentTypes.value.length > 1) payload.shipment_contents = shipmentContents.value
     const { data } = await http.post('/orders', payload)
@@ -770,6 +812,7 @@ async function submit() {
     if (field === 'fee_payer') missing.feePayer = true
     if (field === 'recipient_phone') missing.phone = true
     if (field === 'delivery_zone_id') missing.zone = true
+    if (field === 'pickup_zone_id') missing.pickup = true
     window.scrollTo({ top: 0, behavior: 'smooth' })
   } finally {
     saving.value = false
