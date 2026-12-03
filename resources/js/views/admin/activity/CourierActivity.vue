@@ -6,7 +6,7 @@
       <!-- Activité commune aux écrans Courses : la liste des livreurs la suit, les écrans détaillés montrent tous les livreurs -->
       <ActivityFilter :note="followsActivity ? 'La liste des livreurs et les cartes suivent ce choix.' : 'Cet écran montre tous les livreurs, quelle que soit l\'activité.'" />
     </div>
-    <!-- Écrans détaillés (disponibles, pointages, colis, remontées, planning) : retour à l'écran d'ensemble -->
+    <!-- Écrans détaillés (disponibles, pointages, colis, remontées) : retour à l'écran d'ensemble -->
     <RouterLink v-if="!overview && auth.can('orders.dispatch')" to="/admin/activite" class="inline-block text-sm font-medium text-blue-700 hover:underline">← Activité des livreurs</RouterLink>
     <RouterView v-slot="{ Component }">
       <component :is="Component" embedded />
