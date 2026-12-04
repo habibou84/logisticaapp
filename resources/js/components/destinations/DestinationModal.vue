@@ -42,14 +42,30 @@
           <a :href="mapsLink(destination.lat, destination.lng)" target="_blank" class="text-blue-700">{{ destination.lat }}, {{ destination.lng }}</a>
           <span class="text-slate-600"> · {{ SOURCES[destination.location_source] || '' }}<template v-if="destination.located_by"> ({{ destination.located_by }})</template><template v-if="destination.located_at"> le {{ dateTime(destination.located_at) }}</template><template v-if="destination.location_accuracy"> · ± {{ destination.location_accuracy }} m</template></span>
         </p>
-        <p v-else class="text-slate-600">Pas encore de position : le premier livreur sur place l'enregistrera.</p>
+        <p v-else class="text-slate-600">Pas encore de position : le premier livreur sur place l'enregistrera, ou posez-la ci-dessous.</p>
+        <div v-if="!placing" class="flex flex-wrap gap-3">
+          <button type="button" class="text-xs text-blue-700 underline" @click="startPlacing">{{ destination.lat ? 'Corriger la position' : 'Poser la position' }}</button>
+          <button v-if="destination.lat" type="button" class="text-xs text-red-600 underline" @click="unlocate">Retirer la position</button>
+        </div>
+        <!-- @submit.stop : le formulaire du lien Google Maps ne doit pas enregistrer la fiche -->
+        <div v-else class="space-y-2" @submit.stop>
+          <p class="text-xs text-slate-600">Collez le lien Google Maps (« Partager » → « Copier le lien »), placez le repère sur la carte, ou utilisez votre position si vous êtes sur place.</p>
+          <LocationPicker v-model="point" allow-link height="h-56" gps-label="Je suis sur place : utiliser ma position" />
+          <div class="flex gap-2">
+            <button type="button" class="btn-primary" :disabled="!point || placingBusy" @click="savePoint">Enregistrer cette position</button>
+            <button type="button" class="btn-secondary" @click="placing = false">Annuler</button>
+          </div>
+        </div>
         <p v-if="destination.location_conflict" class="rounded bg-red-50 p-2 text-red-800">Positions qui ne concordent pas : choisissez la bonne ci-dessous.</p>
         <ul v-if="destination.locations?.length" class="divide-y">
           <li v-for="l in destination.locations.slice(0, 8)" :key="l.id" class="flex flex-wrap items-center justify-between gap-2 py-1">
             <span><a :href="mapsLink(l.lat, l.lng)" target="_blank" class="text-blue-700">{{ l.lat }}, {{ l.lng }}</a>
               <span class="text-slate-600"> · {{ l.by || '—' }} · {{ dateTime(l.at) }}<template v-if="l.accuracy"> · ± {{ l.accuracy }} m</template><template v-if="l.distance !== null"> · à {{ l.distance }} m</template></span>
               <span :class="['ml-1 rounded-full px-1.5 text-xs', OUTCOMES[l.outcome][1]]">{{ OUTCOMES[l.outcome][0] }}</span></span>
-            <button v-if="l.outcome === 'conflict' || destination.location_conflict" type="button" class="text-xs text-blue-700" @click="pick(l)">Garder celle-ci</button>
+            <span class="flex items-center gap-3">
+              <button v-if="l.outcome === 'conflict' || destination.location_conflict" type="button" class="text-xs text-blue-700" @click="pick(l)">Garder celle-ci</button>
+              <button type="button" class="text-xs text-red-600" :aria-label="`Supprimer le relevé ${l.lat}, ${l.lng}`" title="Supprimer ce relevé" @click="forget(l)">Supprimer</button>
+            </span>
           </li>
         </ul>
         <button v-if="destination.location_conflict" type="button" class="text-xs text-slate-600 underline" @click="keepCurrent">Garder la position actuelle</button>
@@ -82,6 +98,7 @@ import { computed, ref, watch } from 'vue'
 import http, { apiErrorMessage } from '../../bootstrap/axios'
 import Modal from '../Modal.vue'
 import CommuneQuartier from '../CommuneQuartier.vue'
+import LocationPicker from '../LocationPicker.vue'
 import { dateTime, mapsLink } from '../../utils/format'
 import { confirmDialog } from '../../composables/useDialog'
 
@@ -97,6 +114,9 @@ const quartierChosen = computed(() => !!props.zones.find((z) => z.id === form.va
 const validated = ref(false)
 const busy = ref(false)
 const error = ref('')
+const placing = ref(false)
+const placingBusy = ref(false)
+const point = ref(null)
 const dupQuery = ref('')
 const duplicates = ref([])
 
@@ -109,6 +129,7 @@ watch(() => [props.open, props.destination], () => {
   error.value = ''
   dupQuery.value = ''
   duplicates.value = []
+  placing.value = false
 }, { immediate: true })
 
 function use(number) {
@@ -139,6 +160,38 @@ async function locate(payload) {
 }
 const pick = (l) => locate({ location_id: l.id })
 const keepCurrent = () => locate({ clear_conflict: true })
+
+function startPlacing() {
+  const d = props.destination
+  point.value = d.lat != null ? { lat: d.lat, lng: d.lng, accuracy: null } : null
+  placing.value = true
+}
+
+async function savePoint() {
+  placingBusy.value = true
+  error.value = ''
+  await locate({ lat: point.value.lat, lng: point.value.lng, accuracy: point.value.accuracy })
+  placingBusy.value = false
+  if (!error.value) placing.value = false
+}
+
+async function unlocate() {
+  if (!(await confirmDialog('Retirer la position de cette destination ? Les prochaines courses n\'en auront plus ; le premier livreur sur place la relèvera. Les relevés restent dans l\'historique.'))) return
+  try {
+    emit('saved', (await http.delete(`/destinations/${props.destination.id}/location`)).data.data, true)
+  } catch (e) {
+    error.value = apiErrorMessage(e)
+  }
+}
+
+async function forget(l) {
+  if (!(await confirmDialog('Supprimer ce relevé de l\'historique ? La position actuelle de la destination ne change pas.'))) return
+  try {
+    emit('saved', (await http.delete(`/destinations/${props.destination.id}/locations/${l.id}`)).data.data, true)
+  } catch (e) {
+    error.value = apiErrorMessage(e)
+  }
+}
 
 let timer
 function searchDuplicates() {
