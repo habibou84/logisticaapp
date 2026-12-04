@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\V1\CourierVehicleController;
 use App\Http\Controllers\Api\V1\DeliveryDayController;
 use App\Http\Controllers\Api\V1\DepartmentController;
 use App\Http\Controllers\Api\V1\DepartmentSlipController;
+use App\Http\Controllers\Api\V1\DischargeSlipController;
 use App\Http\Controllers\Api\V1\DestinationController;
 use App\Http\Controllers\Api\V1\FieldEventController;
 use App\Http\Controllers\Api\V1\FieldReportController;
@@ -415,6 +416,13 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('return-slips/{returnSlip}/hand-over', [ReturnSlipController::class, 'handOver'])->middleware('throttle:30,1')->name('return-slips.hand-over');
         Route::post('return-slips/{returnSlip}/cancel', [ReturnSlipController::class, 'cancel'])->name('return-slips.cancel');
         Route::get('return-slips/{returnSlip}/proof/{kind}', [ReturnSlipController::class, 'proof'])->whereIn('kind', ['signature', 'photo', 'photo-original'])->name('return-slips.proof');
+        // Décharges signées à rendre aux clients (distribution, MAD), sur un bon de remise (droits vérifiés dans le contrôleur)
+        Route::get('discharge-slips', [DischargeSlipController::class, 'index'])->name('discharge-slips.index');
+        Route::post('discharge-slips', [DischargeSlipController::class, 'store'])->name('discharge-slips.store');
+        Route::get('discharge-slips/{dischargeSlip}', [DischargeSlipController::class, 'show'])->name('discharge-slips.show');
+        Route::post('discharge-slips/{dischargeSlip}/hand-over', [DischargeSlipController::class, 'handOver'])->middleware('throttle:30,1')->name('discharge-slips.hand-over');
+        Route::post('discharge-slips/{dischargeSlip}/cancel', [DischargeSlipController::class, 'cancel'])->name('discharge-slips.cancel');
+        Route::get('discharge-slips/{dischargeSlip}/proof/{kind}', [DischargeSlipController::class, 'proof'])->whereIn('kind', ['signature', 'photo'])->name('discharge-slips.proof');
         // Remises au client confirmées par lui : bandeau du client, remises à vérifier par l'agence (droits vérifiés dans le contrôleur)
         Route::get('return-handovers/mine', [ReturnHandoverController::class, 'mine'])->name('return-handovers.mine');
         Route::get('return-handovers/review', [ReturnHandoverController::class, 'review'])->name('return-handovers.review');
@@ -847,6 +855,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('messages', [CourierMessageController::class, 'mine'])->name('messages');
             Route::post('messages/{message}/ack', [CourierMessageController::class, 'acknowledge'])->name('messages.ack');
             Route::get('return-slips', [ReturnSlipController::class, 'mine'])->name('return-slips');
+            Route::get('discharge-slips', [DischargeSlipController::class, 'mine'])->name('discharge-slips');
             // Remise au client : QR code à lui faire scanner, remise de secours
             Route::post('return-handovers', [ReturnHandoverController::class, 'start'])->middleware('throttle:30,1')->name('return-handovers.start');
             Route::get('return-handovers/{returnHandover}', [ReturnHandoverController::class, 'show'])->name('return-handovers.show');

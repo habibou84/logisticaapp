@@ -217,6 +217,20 @@
           <ChoiceChips v-model="form.delivery_delay" :options="DELAYS" :columns="3" label="Délai de livraison" />
         </div>
         <p v-else-if="plan" class="text-sm text-slate-600"><Icone nom="chrono" taille="petite" class="inline align-[-0.15em]" /> Délai du contrat : <strong>{{ plan.delivery_delay.replace('h', ' h') }}</strong></p>
+        <!-- Décharge : vous la remettez au livreur au ramassage ; signée par le destinataire, elle vous est rapportée -->
+        <div>
+          <label :class="['tap flex items-start gap-3 rounded-xl px-4 py-3 ring-1', form.requires_discharge ? 'ring-2 ring-[var(--app-color)] bg-white' : 'ring-slate-200 bg-white']">
+            <input v-model="form.requires_discharge" type="checkbox" class="mt-0.5 h-5 w-5 accent-[var(--app-color)]">
+            <span>
+              <span class="flex items-center gap-1.5 font-semibold"><Icone nom="decharge" taille="petite" />Décharge</span>
+              <span class="block text-sm text-slate-600">Remettez la décharge au livreur au ramassage : le destinataire la signe, le livreur la photographie et vous la rapporte.</span>
+            </span>
+          </label>
+          <div v-if="form.requires_discharge" class="mt-2">
+            <label class="m-label" for="discharge-note">Précision sur la décharge <span class="font-normal text-slate-600">(facultatif)</span></label>
+            <input id="discharge-note" v-model="form.discharge_note" maxlength="255" autocomplete="jibiat-off" class="m-input" placeholder="Ex. : 2 exemplaires, un reste au destinataire">
+          </div>
+        </div>
         <div v-if="form.activity === 'mad' && space.space?.couriers?.length" class="rounded-xl bg-slate-50 p-3 text-sm">
           <p class="flex items-center gap-1.5 font-medium"><Icone nom="livreur" taille="petite" />Vos livreurs attitrés</p>
           <p class="text-slate-600">{{ space.space.couriers.map((c) => `${c.name} (${c.status_label.toLowerCase()})`).join(', ') }}</p>
@@ -442,6 +456,9 @@ const blank = () => ({
   description: '',
   is_express: false,
   is_fragile: false,
+  // Distribution, MAD : décharge à faire signer et à rapporter
+  requires_discharge: false,
+  discharge_note: '',
   merchant_note: '',
 })
 
@@ -794,6 +811,11 @@ async function submit() {
   try {
     const payload = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== '' && v !== null))
     if (billed.value) delete payload.items_amount
+    // Décharge : distribution et MAD seulement
+    if (!billed.value || !form.requires_discharge) {
+      delete payload.requires_discharge
+      delete payload.discharge_note
+    }
     if (pickedItems.value.length && !billed.value) payload.items = pickedItems.value.map(({ product_id, quantity, unit_price }) => ({ product_id, quantity, unit_price }))
     if (source.value) payload.pickup_hub_id = source.value
     // Départ saisi : e-commerce, hors entrepôt ; sinon l'adresse du client ou du département (serveur)

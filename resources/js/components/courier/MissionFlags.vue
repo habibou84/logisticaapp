@@ -14,7 +14,7 @@ export const TONS = {
 
 /**
  * Étiquettes d'une ou plusieurs missions (application livreur), toujours dans le même ordre et les mêmes couleurs :
- * heure demandée, en attente de validation, express, consignes non lues, à envoyer (hors connexion), à expédier,
+ * heure demandée, en attente de validation, express, décharge, consignes non lues, à envoyer (hors connexion), à expédier,
  * facturée au mois, gain prévu.
  */
 export default defineComponent({
@@ -32,6 +32,8 @@ export default defineComponent({
         timed && flag('info', 'rappel', `À ${hour(timed.order.delivery.time)}`),
         ms.some((m) => m.order?.proposal) && flag('attention', 'sablier', 'En attente de validation', 'Report ou retour envoyé à l\'agence'),
         ms.some((m) => m.order?.package?.is_express) && flag('critique', 'rapide', 'Express'),
+        // Décharge : à prendre chez le client (ramassage), à faire signer et photographier (livraison)
+        ms.some((m) => m.type !== 'return' && m.order?.package?.requires_discharge) && flag('info', 'decharge', 'Décharge', 'Décharge à prendre chez le client, à faire signer au destinataire et à photographier'),
         unread && flag('info', 'message', String(unread), 'Consignes de l\'agence'),
         ms.some((m) => m.offline) && flag('info', 'sablier', 'À envoyer', 'Enregistré sur le téléphone, envoi au retour du réseau'),
         ms.some((m) => m.type === 'delivery' && m.order?.is_shipping) && flag('info', 'expedition', 'À expédier'),
