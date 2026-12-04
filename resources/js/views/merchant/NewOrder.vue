@@ -156,6 +156,10 @@
           <label class="m-label" for="address">Adresse et repère</label>
           <input id="address" autocomplete="jibiat-off" v-model="form.delivery_address" class="m-input" placeholder="Ex. : Siporex, résidence Les Palmiers, face pharmacie">
         </div>
+        <div>
+          <label class="m-label" for="desc">Contenu du colis</label>
+          <input id="desc" autocomplete="jibiat-off" v-model="form.description" class="m-input" placeholder="Ex. : 2 robes, 1 sac">
+        </div>
       </section>
 
       <!-- 3. Distribution, MAD : l'envoi (rien à encaisser, facture du mois) -->
@@ -305,11 +309,12 @@
       <!-- Le reste, seulement si besoin -->
       <section class="m-card px-4 py-1">
         <button type="button" class="tap w-full flex items-center justify-between rounded-xl py-3 text-[15px] font-semibold text-slate-800" :aria-expanded="showMore" @click="showMore = !showMore">
-          <span>{{ showMore ? '−' : '＋' }} Contenu du colis, message au livreur…</span>
+          <span>{{ showMore ? '−' : '＋' }} {{ internal ? 'Contenu du colis, message au livreur…' : 'Message au livreur, autre numéro…' }}</span>
           <span v-if="!showMore && extrasSummary" class="truncate pl-2 text-xs font-normal text-slate-600">{{ extrasSummary }}</span>
         </button>
         <div v-show="showMore" class="space-y-4 pt-1 pb-4">
-          <div>
+          <!-- Courrier interne : pas d'étape « Où livrer », le contenu reste ici -->
+          <div v-if="internal">
             <label class="m-label" for="desc">Que contient le colis ?</label>
             <input id="desc" autocomplete="jibiat-off" v-model="form.description" class="m-input" placeholder="Ex. : 2 robes, 1 sac">
           </div>
@@ -646,7 +651,7 @@ const zoneName = computed(() => selectedZone.value?.full_name || '—')
 const zoneOf = (recipient) => zones.value.find((z) => z.id === recipient.zone_id)?.full_name
 // Options remplies, rappelées quand la section est repliée
 const extrasSummary = computed(() => [
-  form.description,
+  internal.value ? form.description : null,
   form.is_express ? 'Express' : null,
   form.is_fragile ? 'Fragile' : null,
   form.merchant_note ? 'message au livreur' : null,
@@ -743,7 +748,7 @@ function applyParsed(data) {
   zoneChoices.value = data.zones || []
   // Commune la plus probable choisie, les autres proposées au-dessus du champ
   if (zoneChoices.value.length) form.delivery_zone_id = zoneChoices.value[0].id
-  if (data.description || data.merchant_note || data.recipient_phone2) showMore.value = true
+  if ((internal.value && data.description) || data.merchant_note || data.recipient_phone2) showMore.value = true
   fromMessage.value = true
   checkDuplicates()
 }
