@@ -55,6 +55,9 @@
       <p v-if="loaded && !candidates.length" class="card p-6 text-center text-slate-600"><Icone nom="bravo" class="inline" /> Aucun colis à rendre aux clients.</p>
     </section>
 
+    <!-- Décharges signées à rendre (distribution, MAD) -->
+    <DischargeReturns :couriers="couriers" />
+
     <!-- Bons -->
     <section class="card">
       <h2 class="font-semibold p-4 border-b">Bons de retour (30 derniers jours)</h2>
@@ -93,6 +96,7 @@ import CoursesTabs from '../../components/CoursesTabs.vue'
 import ActivityFilter from '../../components/ActivityFilter.vue'
 import { useActivityFilterStore } from '../../stores/activityFilter'
 import ReturnHandoverReview from '../../components/admin/ReturnHandoverReview.vue'
+import DischargeReturns from '../../components/admin/DischargeReturns.vue'
 import http, { apiErrorMessage } from '../../bootstrap/axios'
 import { useAuthStore } from '../../stores/auth'
 import { useToastStore } from '../../stores/toasts'

@@ -23,7 +23,7 @@ import { Calculator, Car, CarFront, Circle, CircleDot, Clapperboard, ClipboardPa
 import { Gavel, Hammer, IdCard, Paperclip, Plug, ShoppingCart, Siren, SquareCheck, Stethoscope } from 'lucide-vue-next'
 import { ShoppingBag } from 'lucide-vue-next'
 import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-vue-next'
-import { Crop, Inbox } from 'lucide-vue-next'
+import { Crop, FileCheck2, Inbox } from 'lucide-vue-next'
 import { Ambulance, BatteryCharging, Box, CloudRain, Cog, Disc3, Droplet, FileBadge, FlipHorizontal2, HardHat, Link2, OctagonX, SearchCheck, Shield, Ticket, TrafficCone } from 'lucide-vue-next'
 export const ICONES = {
   // Navigation
@@ -138,6 +138,8 @@ export const ICONES = {
   position: LocateFixed,
   ecrire: MessageCircleMore,
   fragile: Egg,
+  // Décharge à faire signer au destinataire et à rendre au client
+  decharge: FileCheck2,
   note: StickyNote,
   frais: ReceiptText,
   taxi: CarTaxiFront,

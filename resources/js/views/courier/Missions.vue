@@ -194,6 +194,8 @@ const missions = ref([])
 const history = ref([])
 const wallet = ref(null)
 const returnSlips = ref([])
+// Bons de remise des décharges : décharges signées à rendre aux clients
+const dischargeSlips = ref([])
 // Remise confirmée par le client (QR code) : les colis d'un bon se remettent avec les autres, depuis la carte du client
 const withQr = computed(() => !!auth.user?.company?.return_confirmation)
 const loading = ref(true)
@@ -259,7 +261,7 @@ const nextStopText = computed(() => {
   return `${n} arrêt${n > 1 ? 's' : ''} · prochain : ${next.name}${next.place.zone ? `, ${next.place.zone}` : ''}`
 })
 
-// Avant de partir : pointage, véhicule, signalements, mise à disposition, retours à remettre, consignes
+// Avant de partir : pointage, véhicule, signalements, mise à disposition, retours et décharges à remettre, consignes
 const reporting = ref(false)
 const openEvents = ref([])
 const todo = computed(() => {
@@ -287,6 +289,9 @@ const todo = computed(() => {
   // sinon les colis d'un bon se remettent avec les autres, depuis la carte du client
   for (const s of withQr.value ? [] : returnSlips.value) {
     lines.push({ key: `slip${s.id}`, tone: 'attention', icon: 'bon-retour', to: `/livreur/retours/${s.id}`, title: `${s.orders_count} colis à rendre à ${s.merchant.business_name}`, text: `Bon ${s.reference} · faites signer le client à la remise` })
+  }
+  for (const s of dischargeSlips.value) {
+    lines.push({ key: `discharge${s.id}`, tone: 'info', icon: 'decharge', to: `/livreur/decharges/${s.id}`, title: `${s.orders_count} décharge${s.orders_count > 1 ? 's' : ''} à rendre à ${s.merchant.business_name}`, text: `Bon ${s.reference} · faites signer le client à la remise` })
   }
   if (messages.unread) lines.push({ key: 'messages', tone: 'info', icon: 'message', to: '/livreur/messages', title: `${messages.unread} consigne${messages.unread > 1 ? 's' : ''} de l'agence à lire` })
   return lines
@@ -375,13 +380,15 @@ const cards = computed(() => {
 let firstLoad = true
 async function load() {
   try {
-    const [m, w, r, h] = await Promise.all([
+    const [m, w, r, h, d] = await Promise.all([
       cachedGet('/courier/missions'),
       cachedGet('/courier/wallet'),
       cachedGet('/courier/return-slips').catch(() => null),
       cachedGet('/courier/missions?history=1').catch(() => null),
+      cachedGet('/courier/discharge-slips').catch(() => null),
     ])
     returnSlips.value = r?.data.data || []
+    dischargeSlips.value = d?.data.data || []
     missions.value = withPending(m.data.data)
     history.value = h?.data.data || []
     messages.setUnread(m.data.meta?.unread_messages)

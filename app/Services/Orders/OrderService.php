@@ -54,6 +54,8 @@ class OrderService
         'shipment_type', 'shipment_quantity', 'pli_kind', 'declared_value', 'delivery_delay',
         // Envois remis ensemble : détail (MAD, une course) ou courses de la même saisie (distribution)
         'shipment_contents', 'shipment_group',
+        // Distribution, MAD : décharge à faire signer et à rendre au client (sans supplément)
+        'requires_discharge', 'discharge_note',
     ];
 
     private const MONEY_FIELDS = ['items_amount', 'fee_payer'];

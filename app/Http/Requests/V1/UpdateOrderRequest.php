@@ -53,6 +53,8 @@ class UpdateOrderRequest extends FormRequest
             'delivery_delay' => ['sometimes', 'nullable', Rule::enum(DeliveryDelay::class)],
             'is_fragile' => ['sometimes', 'boolean'],
             'is_express' => ['sometimes', 'boolean'],
+            'requires_discharge' => ['sometimes', 'boolean'],
+            'discharge_note' => ['sometimes', 'nullable', 'string', 'max:255'],
             'merchant_note' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'items_amount' => ['sometimes', 'integer', 'min:0', 'max:100000000'],
             'fee_payer' => ['sometimes', Rule::enum(FeePayer::class)],
