@@ -260,6 +260,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::get('users/summary', [UserController::class, 'summary'])->name('users.summary');
         Route::post('users/{user}/logout', [UserController::class, 'logout'])->name('users.logout');
         Route::get('users/{user}/history', [UserController::class, 'history'])->name('users.history');
+        // Suppression d'un compte : aperçu (définitive ou archivage, ce qui l'empêche) avant DELETE users/{user}
+        Route::get('users/{user}/removal', [UserController::class, 'removal'])->name('users.removal');
         Route::post('users/{user}/invitation', [InvitationController::class, 'store'])->middleware('throttle:20,1')->name('users.invitation');
         Route::apiResource('users', UserController::class);
 
