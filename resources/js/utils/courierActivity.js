@@ -7,7 +7,6 @@ export const ACTIVITY_TABS = [
   { to: '/admin/activite/pointages', label: 'Pointages', permission: 'orders.dispatch' },
   { to: '/admin/activite/colis', label: 'Colis en main', permission: 'orders.dispatch' },
   { to: '/admin/activite/remontees', label: 'Remontées terrain', permission: 'field_events.manage' },
-  { to: '/admin/activite/planning', label: 'Planning', permission: 'planning.manage' },
 ]
 
 // Écrans détaillés proposés sous « À surveiller » (le planning est dans le menu Livraison)

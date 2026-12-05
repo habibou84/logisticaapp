@@ -10,8 +10,8 @@ Une seule entrée de menu, **Activité des livreurs** (`/admin/activite`), en un
   longtemps, livreurs libres près de colis à ramasser, et les liens vers les **écrans détaillés** : Disponibles,
   Pointages, Colis en main, Remontées terrain (retour par « ← Activité des livreurs »).
 
-Le planning reste à `/admin/activite/planning` (menu Livraison › Planning des livreurs). Les anciennes adresses
-(`/admin/carte`, `/admin/planning`…) mènent au bon écran. Chaque écran suit son droit (le planning et les remontées
+Le planning n'est plus dans l'activité : il a sa page, `/admin/planning` (menu Livraison › Planning des livreurs),
+et `/admin/activite/planning` y mène. Les anciennes adresses (`/admin/carte`, `/admin/terrain`…) mènent au bon écran. Chaque écran suit son droit (le planning et les remontées
 ont le leur ; sans le suivi du jour, on arrive sur le premier écran permis). Sur téléphone : onglet **Livreurs**
 dans la barre du bas.
 

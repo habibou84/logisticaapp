@@ -174,7 +174,7 @@
           <div class="card flex flex-wrap gap-3 p-4 text-sm">
             <RouterLink v-if="auth.can('finance.view')" to="/admin/caisse" class="text-blue-600">Caisse</RouterLink>
             <RouterLink v-if="auth.can('pay.manage')" to="/admin/paie-livreurs" class="text-blue-600">Paie des livreurs</RouterLink>
-            <RouterLink v-if="auth.can('planning.manage')" to="/admin/activite/planning" class="text-blue-600">Planning</RouterLink>
+            <RouterLink v-if="auth.can('planning.manage')" to="/admin/planning" class="text-blue-600">Planning</RouterLink>
             <RouterLink v-if="auth.can('users.view')" :to="{ path: '/admin/utilisateurs', query: { onglet: 'couriers', search: c.phone } }" class="text-blue-600">Compte et accès</RouterLink>
           </div>
         </div>
