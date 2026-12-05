@@ -482,6 +482,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::delete('destinations/{destination}', 'destroy')->name('destinations.destroy');
             Route::post('destinations/{destination}/merge', 'merge')->name('destinations.merge');
             Route::post('destinations/{destination}/location', 'locate')->name('destinations.locate');
+            Route::delete('destinations/{destination}/location', 'unlocate')->name('destinations.unlocate');
+            Route::delete('destinations/{destination}/locations/{location}', 'forgetLocation')->name('destinations.locations.destroy');
             Route::post('orders/{order}/locate', 'locateOrder')->middleware('throttle:30,1')->name('orders.locate');
         });
         Route::controller(DepartmentSlipController::class)->group(function () {

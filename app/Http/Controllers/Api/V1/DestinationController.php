@@ -177,14 +177,33 @@ class DestinationController extends Controller
             'location_id' => ['nullable', 'integer'],
             'lat' => ['required_without:location_id', 'nullable', 'numeric', 'between:-90,90'],
             'lng' => ['required_without:location_id', 'nullable', 'numeric', 'between:-180,180'],
+            'accuracy' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'clear_conflict' => ['sometimes', 'boolean'],
         ]);
         if ($request->boolean('clear_conflict') && empty($data['location_id']) && empty($data['lat'])) {
             $destination->update(['location_conflict' => false]);
         } else {
             $point = isset($data['location_id']) ? DestinationLocation::where('destination_id', $destination->id)->findOrFail($data['location_id']) : null;
-            $this->locations->confirm($destination, $request->user(), (float) ($point->lat ?? $data['lat']), (float) ($point->lng ?? $data['lng']), $point?->accuracy, null, true);
+            $this->locations->confirm($destination, $request->user(), (float) ($point->lat ?? $data['lat']), (float) ($point->lng ?? $data['lng']), $point ? $point->accuracy : ($data['accuracy'] ?? null), null, true);
         }
+
+        return DestinationResource::make($destination->fresh()->load(['zone:id,name', 'locator:id,name', 'locations.user:id,name']));
+    }
+
+    /** Position retirée par l'équipe (fausse) : la destination repasse « sans position », l'historique reste */
+    public function unlocate(Request $request, Destination $destination): DestinationResource
+    {
+        $this->authorizeStaff($request, true);
+        $this->locations->clear($destination);
+
+        return DestinationResource::make($destination->fresh()->load(['zone:id,name', 'locator:id,name', 'locations.user:id,name']));
+    }
+
+    /** Position relevée fausse, retirée de l'historique : la position actuelle ne change pas */
+    public function forgetLocation(Request $request, Destination $destination, int $location): DestinationResource
+    {
+        $this->authorizeStaff($request, true);
+        $this->locations->forget($destination, DestinationLocation::where('destination_id', $destination->id)->findOrFail($location));
 
         return DestinationResource::make($destination->fresh()->load(['zone:id,name', 'locator:id,name', 'locations.user:id,name']));
     }

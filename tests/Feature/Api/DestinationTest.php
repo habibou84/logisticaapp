@@ -228,6 +228,39 @@ class DestinationTest extends TestCase
         $this->assertSame(['+2250709799319', false], [$urc->fresh()->phone, $urc->fresh()->phone_check]);
     }
 
+    public function test_the_team_places_removes_and_cleans_up_positions(): void
+    {
+        $this->import(false)->assertOk();
+        $itwa = $this->itwa();
+        Sanctum::actingAs($this->admin);
+
+        // Posée par l'équipe (carte, lien Google Maps ou position du téléphone)
+        $this->postJson("/api/v1/destinations/{$itwa->id}/location", ['lat' => 5.36, 'lng' => -3.99, 'accuracy' => 12])->assertOk()
+            ->assertJsonPath('data.lat', 5.36)->assertJsonPath('data.location_source', 'staff')->assertJsonPath('data.location_accuracy', 12);
+        $this->assertSame(1, $itwa->locations()->count());
+
+        // Un relevé lointain fait un écart ; le supprimer referme l'écart, la position ne change pas
+        $wrong = $itwa->locations()->create(['user_id' => $this->courierA->user->id, 'lat' => 5.40, 'lng' => -4.10, 'distance' => 12000, 'outcome' => 'conflict']);
+        $itwa->update(['location_conflict' => true]);
+        $this->deleteJson("/api/v1/destinations/{$itwa->id}/locations/{$wrong->id}")->assertOk()
+            ->assertJsonPath('data.location_conflict', false)->assertJsonPath('data.lat', 5.36)->assertJsonCount(1, 'data.locations');
+
+        // Retirée : la destination repasse « sans position », l'historique reste
+        $this->deleteJson("/api/v1/destinations/{$itwa->id}/location")->assertOk()
+            ->assertJsonPath('data.lat', null)->assertJsonPath('data.location_source', null)->assertJsonCount(1, 'data.locations');
+        $this->getJson('/api/v1/destinations?filtre=no_location&search=ITWA')->assertOk()->assertJsonPath('meta.total', 1);
+
+        // Relevé d'une autre destination : introuvable
+        $other = Destination::where('name', 'URC')->firstOrFail();
+        $foreign = $other->locations()->create(['lat' => 5.3, 'lng' => -4.0, 'outcome' => 'replaced']);
+        $this->deleteJson("/api/v1/destinations/{$itwa->id}/locations/{$foreign->id}")->assertNotFound();
+
+        // Réservé à l'équipe qui gère l'annuaire
+        Sanctum::actingAs($this->courierA->user);
+        $this->deleteJson("/api/v1/destinations/{$other->id}/location")->assertForbidden();
+        $this->deleteJson("/api/v1/destinations/{$other->id}/locations/{$foreign->id}")->assertForbidden();
+    }
+
     public function test_the_team_corrects_and_merges_duplicates(): void
     {
         $this->import(false)->assertOk();
