@@ -79,6 +79,12 @@ const routes = [
     meta: { roles: [...SPACES.admin, ...SPACES.marchand] },
   },
   {
+    path: '/bon-de-decharges/:id(\\d+)',
+    name: 'discharge-slip',
+    component: () => import('../views/DischargeSlipPrint.vue'),
+    meta: { roles: [...SPACES.admin, ...SPACES.marchand, ...SPACES.livreur] },
+  },
+  {
     path: '/bon-de-retour/:id',
     name: 'return-slip',
     component: () => import('../views/ReturnSlipPrint.vue'),
@@ -224,6 +230,7 @@ const routes = [
       { path: 'retour/:merchant(\\d+)', component: () => import('../views/courier/ReturnGroup.vue'), meta: { title: 'Retour au client', back: true } },
       { path: 'remise/:merchant(\\d+)', component: () => import('../views/courier/ReturnConfirm.vue'), meta: { title: 'Remise au client', back: true } },
       { path: 'retours/:id(\\d+)', component: () => import('../views/courier/ReturnHandOver.vue'), meta: { title: 'Remise au client', back: true } },
+      { path: 'decharges/:id(\\d+)', component: () => import('../views/courier/DischargeHandOver.vue'), meta: { title: 'Décharges à rendre', back: true } },
       { path: 'evenements/:id(\\d+)', component: () => import('../views/courier/FieldEvent.vue'), meta: { title: 'Mon signalement', back: true } },
       { path: 'vehicule', component: () => import('../views/courier/MyVehicle.vue'), meta: { title: 'Mon véhicule', back: true } },
       { path: 'vehicule/etat-des-lieux', component: () => import('../views/courier/VehicleCheck.vue'), meta: { title: 'État des lieux', back: true } },

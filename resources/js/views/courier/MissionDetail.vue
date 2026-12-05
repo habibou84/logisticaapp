@@ -73,9 +73,19 @@
       </ul>
       <p v-else class="text-slate-700"><Icone nom="course" taille="petite" class="inline" /> {{ order.package.description || 'Colis' }}<strong v-if="severalShipments(order.package) || order.package.pli_kind" class="ml-1 rounded-full bg-amber-100 px-2 text-amber-900">{{ shipmentLabel(order.package) }}</strong></p>
       <div class="flex flex-wrap gap-2">
+        <span v-if="order.package.requires_discharge" class="inline-flex items-center gap-1 rounded-full bg-indigo-100 text-indigo-800 text-sm font-semibold px-3 py-1"><Icone nom="decharge" taille="petite" />Décharge</span>
         <span v-if="order.package.is_fragile" class="inline-flex items-center gap-1 rounded-full bg-red-100 text-red-700 text-sm font-semibold px-3 py-1"><Icone nom="fragile" taille="petite" />Fragile</span>
         <span v-if="order.package.is_express" class="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 text-sm font-semibold px-3 py-1"><Icone nom="rapide" taille="petite" />Express</span>
         <span v-if="order.attempts_count" class="rounded-full bg-slate-100 text-slate-700 text-sm px-3 py-1">Tentative {{ order.attempts_count + 1 }} / {{ order.max_attempts }}</span>
+      </div>
+      <!-- Décharge : prise chez le client au ramassage, signée par le destinataire, photographiée, rapportée au client -->
+      <div v-if="order.package.requires_discharge && mission.type !== 'return'" class="flex gap-3 rounded-xl border-2 border-indigo-700 bg-indigo-50 p-3 text-indigo-950">
+        <Icone nom="decharge" taille="grande" class="text-indigo-800" />
+        <div>
+          <p class="font-bold">{{ mission.type === 'pickup' ? 'Prenez la décharge auprès du client' : 'Décharge à faire signer et à rapporter' }}</p>
+          <p class="text-sm">{{ mission.type === 'pickup' ? 'Le client vous remet une décharge avec l\'envoi : le destinataire la signera à la livraison.' : 'Faites signer la décharge par la personne qui reçoit, puis photographiez-la : la livraison ne peut pas être validée sans cette photo. Gardez la décharge signée : elle est rendue au client.' }}</p>
+          <p v-if="order.package.discharge_note" class="mt-1 text-sm"><strong>Précision :</strong> {{ order.package.discharge_note }}</p>
+        </div>
       </div>
       <p v-if="order.package.merchant_note" class="rounded-xl bg-amber-50 p-3 text-amber-900"><Icone nom="note" taille="petite" class="inline" /> {{ order.package.merchant_note }}</p>
       <!-- Étiquette pas encore imprimée par le client : à vérifier au ramassage -->
@@ -167,7 +177,7 @@
           </div>
           <button v-else type="button" class="text-sm font-medium text-[var(--app-color)]" @click="delivery.signature = ''">+ Faire signer</button>
           <PhotoCapture :class="['m-btn-secondary', order.proof?.proof_photo && !photoTaken ? 'ring-2 ring-amber-400' : '']" scan="delivery_proof" @captured="uploadPhoto">
-            <Icone :nom="photoTaken ? 'valider' : 'photo'" />{{ photoTaken ? 'Photo envoyée (en reprendre une)' : `${order.proof?.receipt_label ? 'Photographier l\'accusé signé et tamponné' : 'Photographier la décharge'}${order.proof?.proof_photo ? ' *' : ''}` }}
+            <Icone :nom="photoTaken ? 'valider' : 'photo'" />{{ photoTaken ? 'Photo envoyée (en reprendre une)' : `${order.proof?.discharge ? 'Photographier la décharge signée' : order.proof?.receipt_label ? 'Photographier l\'accusé signé et tamponné' : 'Photographier la décharge'}${order.proof?.proof_photo ? ' *' : ''}` }}
           </PhotoCapture>
         </template>
         <div v-else-if="!shipping || order.amounts.cod_amount > 0">
@@ -344,7 +354,7 @@ const shipping = computed(() => order.value?.is_shipping && mission.value?.type 
 const billed = computed(() => !!order.value?.billed_monthly)
 const proofList = computed(() => {
   const p = order.value?.proof || {}
-  return [p.proof_name && 'nom de la personne', p.proof_signature && 'signature', p.proof_photo && (p.receipt_label ? 'photo de l\'accusé signé et tamponné' : 'photo de la décharge')].filter(Boolean).join(', ')
+  return [p.proof_name && 'nom de la personne', p.proof_signature && 'signature', p.proof_photo && (p.discharge ? 'photo de la décharge signée' : p.receipt_label ? 'photo de l\'accusé signé et tamponné' : 'photo de la décharge')].filter(Boolean).join(', ')
 })
 const photoTaken = ref(false)
 const CARRIERS_KEY = 'recent_carriers'
@@ -593,7 +603,7 @@ async function confirmDelivered() {
       const p = order.value.proof || {}
       if (p.proof_name && !delivery.received_by_name.trim()) throw new Error('Indiquez le nom de la personne qui a reçu la course.')
       if (p.proof_signature && !delivery.signature) throw new Error('Faites signer la personne qui reçoit la course.')
-      if (p.proof_photo && !photoTaken.value) throw new Error(p.receipt_label ? 'Prenez une photo de l\'accusé de réception signé et tamponné avant de valider.' : 'Prenez une photo de la décharge avant de valider.')
+      if (p.proof_photo && !photoTaken.value) throw new Error(p.discharge ? 'Prenez une photo de la décharge signée avant de valider.' : p.receipt_label ? 'Prenez une photo de l\'accusé de réception signé et tamponné avant de valider.' : 'Prenez une photo de la décharge avant de valider.')
       if (asksRole.value && order.value.department_proof.received_role === 'required' && !delivery.received_by_role.trim()) throw new Error('Indiquez la fonction de la personne qui a reçu la course.')
       if (delivery.received_by_name.trim()) extra.received_by_name = delivery.received_by_name.trim()
       if (delivery.received_by_role?.trim()) extra.received_by_role = delivery.received_by_role.trim()

@@ -53,6 +53,7 @@
             <span v-if="m.status === 'assigned'" class="rounded-full bg-amber-100 text-amber-800 text-xs font-semibold px-2 py-0.5">À accepter</span>
             <StatusBadge v-else :status="m.order.status" :label="m.order.status_label" />
             <span v-if="m.offline" class="inline-flex items-center gap-1 rounded-full bg-sky-100 text-sky-800 text-xs font-semibold px-2 py-0.5"><Icone nom="sablier" taille="petite" />À envoyer</span>
+            <span v-if="m.order.package.requires_discharge" class="inline-flex items-center gap-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-semibold px-2 py-0.5" title="Prenez la décharge auprès du client"><Icone nom="decharge" taille="petite" />Décharge à prendre</span>
             <span v-if="m.order.package.is_fragile" class="inline-flex items-center gap-1 rounded-full bg-red-100 text-red-700 text-xs font-semibold px-2 py-0.5"><Icone nom="fragile" taille="petite" />Fragile</span>
             <span v-if="m.order.package.is_express" class="inline-flex items-center gap-1 rounded-full bg-red-100 text-red-700 text-xs font-semibold px-2 py-0.5"><Icone nom="rapide" taille="petite" />Express</span>
             <span class="font-mono text-xs text-slate-400">{{ m.order.tracking_code }}</span>

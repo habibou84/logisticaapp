@@ -156,6 +156,12 @@
             <p>{{ order.package.description || '—' }}<span v-if="order.package.is_express"> · Express</span><span v-if="order.package.is_fragile"> · Fragile</span><span v-if="order.package.weight_kg"> · {{ order.package.weight_kg }} kg</span></p>
             <p v-if="order.package.merchant_note" class="text-slate-600">Instruction : {{ order.package.merchant_note }}</p>
           </div>
+          <!-- Décharge : signée par le destinataire, photographiée par le livreur, puis rendue au client -->
+          <div v-if="order.package.requires_discharge" class="sm:col-span-2 rounded-lg bg-indigo-50 p-3 text-indigo-950">
+            <p class="flex items-center gap-1.5 font-semibold"><Icone nom="decharge" taille="petite" />Décharge</p>
+            <p v-if="order.package.discharge_note">Précision : {{ order.package.discharge_note }}</p>
+            <p>{{ dischargeState }}</p>
+          </div>
           <div><p class="text-slate-600">Tentatives</p><p>{{ order.attempts_count }} / {{ order.max_attempts }}</p></div>
           <div v-if="order.merchant"><p class="text-slate-600">Client</p><p>{{ order.merchant.business_name }}</p></div>
         </div>
@@ -375,6 +381,15 @@ const isStaff = computed(() => !isMerchant.value)
 const isDispatcher = computed(() => auth.can('orders.dispatch'))
 const canManageExpenses = computed(() => auth.can('orders.dispatch') || auth.can('finance.manage'))
 const isFinal = computed(() => FINAL.includes(order.value?.status))
+// Décharge : où elle en est (à signer, signée chez le livreur, sur un bon, rendue au client)
+const dischargeState = computed(() => {
+  const p = order.value?.package
+  if (!p?.requires_discharge) return ''
+  if (p.discharge_returned_at) return `Décharge signée ${isStaff.value ? 'rendue au client' : 'rendue'} le ${dateTime(p.discharge_returned_at)}.`
+  if (order.value.status !== 'delivered') return 'À faire signer par le destinataire : le livreur la photographie pour valider la livraison.'
+  if (p.discharge_slip_id) return 'Signée et photographiée ; sur un bon de remise, en route vers le client.'
+  return isStaff.value ? 'Signée et photographiée ; à rendre au client (Retours clients › Décharges à rendre).' : 'Signée et photographiée ; elle vous sera rapportée.'
+})
 const canFollowUp = computed(() => isStaff.value && !isFinal.value && auth.can(['orders.dispatch', 'orders.create']))
 const canRenew = computed(() => auth.can('orders.create') && ['returned', 'cancelled', 'delivery_failed'].includes(order.value?.status))
 const canEditDelivery = computed(() => !isFinal.value && order.value?.status !== 'out_for_delivery' && (isMerchant.value || isDispatcher.value))
