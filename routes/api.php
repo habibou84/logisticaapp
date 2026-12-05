@@ -36,6 +36,7 @@ use App\Http\Controllers\Api\V1\DeliveryDayController;
 use App\Http\Controllers\Api\V1\DepartmentController;
 use App\Http\Controllers\Api\V1\DepartmentSlipController;
 use App\Http\Controllers\Api\V1\DestinationController;
+use App\Http\Controllers\Api\V1\DestinationSectorController;
 use App\Http\Controllers\Api\V1\DischargeSlipController;
 use App\Http\Controllers\Api\V1\FieldEventController;
 use App\Http\Controllers\Api\V1\FieldReportController;
@@ -472,6 +473,13 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::delete('departments/{department}', 'destroy')->name('departments.destroy');
         });
         // Annuaire des destinations (partagé par tous les clients)
+        // Secteurs d'activité de l'annuaire (noms dans le corps : accents, virgules, barres obliques)
+        Route::controller(DestinationSectorController::class)->group(function () {
+            Route::get('destination-sectors', 'index')->name('destination-sectors.index');
+            Route::post('destination-sectors', 'store')->name('destination-sectors.store');
+            Route::post('destination-sectors/rename', 'rename')->name('destination-sectors.rename');
+            Route::post('destination-sectors/remove', 'destroy')->name('destination-sectors.destroy');
+        });
         Route::controller(DestinationController::class)->group(function () {
             Route::get('destinations/suggest', 'suggest')->middleware('throttle:120,1')->name('destinations.suggest');
             Route::post('destinations/import', 'import')->middleware('throttle:10,1')->name('destinations.import');

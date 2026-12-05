@@ -261,6 +261,55 @@ class DestinationTest extends TestCase
         $this->deleteJson("/api/v1/destinations/{$other->id}/locations/{$foreign->id}")->assertForbidden();
     }
 
+    public function test_the_sector_is_chosen_from_a_list_managed_by_the_team(): void
+    {
+        $this->import(false)->assertOk();
+        $itwa = $this->itwa();
+        Sanctum::actingAs($this->admin);
+
+        // Liste par défaut ; le secteur saisi à la main à l'import attend d'être rattaché
+        $list = $this->getJson('/api/v1/destination-sectors')->assertOk();
+        $this->assertContains('Industrie', array_column($list->json('data.sectors'), 'name'));
+        $this->assertSame([['name' => 'INDUSTRIES', 'count' => 1]], $list->json('data.legacy'));
+
+        // Choisi dans la liste : écrit comme dans la liste
+        $this->putJson("/api/v1/destinations/{$itwa->id}", ['sector' => 'industrie'])->assertOk()->assertJsonPath('data.sector', 'Industrie');
+        // « Autre… » : ajouté à la liste
+        $this->putJson("/api/v1/destinations/{$itwa->id}", ['sector' => '  Énergie,   mines '])->assertOk()->assertJsonPath('data.sector', 'Énergie, mines');
+        $this->assertContains('Énergie, mines', array_column($this->getJson('/api/v1/destination-sectors')->json('data.sectors'), 'name'));
+        // Une fiche gardant son ancien secteur ne l'ajoute pas à la liste
+        $nai = Destination::where('sector', 'INDUSTRIES')->firstOrFail();
+        $this->putJson("/api/v1/destinations/{$nai->id}", ['sector' => 'INDUSTRIES', 'landmark' => 'Portail bleu'])->assertOk()->assertJsonPath('data.sector', 'INDUSTRIES');
+        $this->assertNotContains('INDUSTRIES', array_column($this->getJson('/api/v1/destination-sectors')->json('data.sectors'), 'name'));
+
+        // Rattacher l'ancien secteur : ses fiches suivent
+        $this->postJson('/api/v1/destination-sectors/rename', ['from' => 'INDUSTRIES', 'to' => 'Industrie'])->assertOk()
+            ->assertJsonPath('data.updated', 1)->assertJsonPath('data.legacy', []);
+        $this->assertSame('Industrie', $nai->fresh()->sector);
+        // Filtre de l'annuaire
+        $this->getJson('/api/v1/destinations?secteur=Industrie')->assertOk()->assertJsonPath('meta.total', 1);
+
+        // Renommer : les fiches suivent ; renommer vers un secteur existant les regroupe
+        $this->postJson('/api/v1/destination-sectors/rename', ['from' => 'Industrie', 'to' => 'Industrie, agro-industrie'])->assertOk();
+        $this->assertSame('Industrie, agro-industrie', $nai->fresh()->sector);
+        $this->postJson('/api/v1/destination-sectors/rename', ['from' => 'Énergie, mines', 'to' => 'industrie, AGRO-industrie'])->assertOk();
+        $this->assertSame('Industrie, agro-industrie', $itwa->fresh()->sector);
+        $names = array_column($this->getJson('/api/v1/destination-sectors')->json('data.sectors'), 'name');
+        $this->assertNotContains('Énergie, mines', $names);
+        $this->assertSame(1, count(array_keys($names, 'Industrie, agro-industrie')));
+
+        // Retirer : les fiches gardent le secteur, qui redevient « à rattacher »
+        $this->postJson('/api/v1/destination-sectors/remove', ['name' => 'Industrie, agro-industrie'])->assertOk()
+            ->assertJsonPath('data.legacy.0', ['name' => 'Industrie, agro-industrie', 'count' => 2]);
+        $this->postJson('/api/v1/destination-sectors', ['name' => '   '])->assertUnprocessable();
+
+        // Gérer la liste : réservé à l'équipe qui gère l'annuaire
+        Sanctum::actingAs($this->courierA->user);
+        $this->postJson('/api/v1/destination-sectors', ['name' => 'Mines'])->assertForbidden();
+        Sanctum::actingAs($this->merchantUser);
+        $this->getJson('/api/v1/destination-sectors')->assertForbidden();
+    }
+
     public function test_the_team_corrects_and_merges_duplicates(): void
     {
         $this->import(false)->assertOk();
