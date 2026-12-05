@@ -22,7 +22,8 @@
             {{ c.name }}
             <button type="button" :class="['rounded-full px-2.5 py-0.5 text-sm font-bold', scoreBadge]" title="Voir sa note" @click="tab = 'notes'">★ {{ scoreText(score) }}</button>
             <span :class="['rounded-full px-2 py-0.5 text-xs font-semibold', c.is_available ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-slate-600']">{{ c.is_available ? 'Disponible' : 'Indisponible' }}</span>
-            <span v-if="!p.active" class="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">Compte suspendu</span>
+            <span v-if="p.archived" class="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Livreur supprimé</span>
+            <span v-else-if="!p.active" class="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">Compte suspendu</span>
             <MadBadge :mad="p.mad" />
             <FieldEventBadge :event="p.field_event" />
           </h1>
@@ -39,6 +40,7 @@
           <RouterLink :to="{ path: '/admin/courses', query: { courier_id: c.id } }" class="btn-secondary"><Icone nom="course" /> Ses courses</RouterLink>
           <RouterLink v-if="auth.can('orders.dispatch')" :to="{ path: '/admin/activite/carte', query: { livreur: c.id } }" class="btn-secondary"><Icone nom="carte" /> Carte</RouterLink>
           <button v-if="auth.can('couriers.manage')" type="button" class="btn-primary" @click="editing = true"><Icone nom="modifier" /> Modifier</button>
+          <button v-if="auth.can('users.manage') && !p.archived" type="button" class="btn-secondary text-red-600" @click="removing = { id: c.user_id, name: c.name, courier: true }"><Icone nom="supprimer" /> Supprimer</button>
         </div>
       </div>
 
@@ -181,6 +183,7 @@
       </section>
     </template>
 
+    <RemoveAccountModal :user="removing" @close="removing = null" @removed="router.push('/admin/livreurs')" />
     <CourierForm :open="editing" :courier="c" :vehicle="p?.vehicle" @close="editing = false" @saved="load" />
   </div>
 </template>
@@ -191,6 +194,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import http, { apiErrorMessage } from '../../bootstrap/axios'
 import CourierForm from '../../components/CourierForm.vue'
+import RemoveAccountModal from '../../components/RemoveAccountModal.vue'
 import FieldEventBadge from '../../components/FieldEventBadge.vue'
 import MadBadge from '../../components/MadBadge.vue'
 import CourierRatingsPanel from '../../components/ratings/CourierRatingsPanel.vue'
@@ -221,6 +225,7 @@ const p = ref(null)
 const field = ref(null)
 const error = ref('')
 const editing = ref(false)
+const removing = ref(null)
 const photo = ref(null)
 const fileError = ref('')
 const days = ref([7, 30, 90].includes(Number(route.query.jours)) ? Number(route.query.jours) : 30)
