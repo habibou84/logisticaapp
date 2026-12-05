@@ -31,7 +31,20 @@
 
       <div class="grid grid-cols-2 gap-3">
         <div><label class="label" for="ds-email">E-mail</label><input id="ds-email" v-model="form.email" type="email" class="input"></div>
-        <div><label class="label" for="ds-sector">Secteur</label><input id="ds-sector" v-model="form.sector" class="input" maxlength="120"></div>
+        <div>
+          <label class="label" for="ds-sector">Secteur d'activité</label>
+          <select id="ds-sector" v-model="sectorChoice" class="input">
+            <option value="">— Aucun —</option>
+            <option v-for="n in sectors" :key="n" :value="n">{{ n }}</option>
+            <!-- Secteur saisi à la main auparavant : gardé tant qu'on ne le change pas -->
+            <option v-if="legacySector" :value="legacySector">{{ legacySector }} (ancien)</option>
+            <option v-if="auth.can('destinations.manage')" :value="OTHER">Autre… (nouveau secteur)</option>
+          </select>
+          <template v-if="sectorChoice === OTHER">
+            <input v-model.trim="newSector" class="input mt-2" maxlength="120" placeholder="Nom du secteur" aria-label="Nouveau secteur" required>
+            <p class="mt-1 text-xs text-slate-600">Ajouté à la liste à l'enregistrement de la fiche.</p>
+          </template>
+        </div>
       </div>
       <label v-if="destination?.status === 'pending'" class="flex items-center gap-2 text-sm"><input v-model="validated" type="checkbox"> Valider : proposée aux clients</label>
 
@@ -101,10 +114,20 @@ import CommuneQuartier from '../CommuneQuartier.vue'
 import LocationPicker from '../LocationPicker.vue'
 import { dateTime, mapsLink } from '../../utils/format'
 import { confirmDialog } from '../../composables/useDialog'
+import { useAuthStore } from '../../stores/auth'
 
-const props = defineProps({ open: Boolean, destination: { type: Object, default: null }, zones: { type: Array, default: () => [] } })
+const props = defineProps({ open: Boolean, destination: { type: Object, default: null }, zones: { type: Array, default: () => [] }, sectors: { type: Array, default: () => [] } })
 const emit = defineEmits(['close', 'saved'])
 
+const auth = useAuthStore()
+// Secteur : choisi dans la liste, ancien (saisi à la main), ou nouveau (« Autre… »)
+const OTHER = '__autre__'
+const sectorChoice = ref('')
+const newSector = ref('')
+const legacySector = computed(() => {
+  const current = props.destination?.sector
+  return current && !props.sectors.includes(current) ? current : null
+})
 const FIELDS = ['acronym', 'name', 'zone_id', 'district', 'address', 'landmark', 'instructions', 'phone', 'phone2', 'phone3', 'phone_check', 'email', 'sector']
 const SOURCES = { courier: 'confirmée par un livreur', staff: 'posée par l\'équipe' }
 const OUTCOMES = { replaced: ['retenue', 'bg-emerald-100 text-emerald-800'], kept: ['confirme', 'bg-slate-100'], conflict: ['écart', 'bg-red-100 text-red-800'], rejected: ['refusée', 'bg-slate-100'] }
@@ -130,6 +153,8 @@ watch(() => [props.open, props.destination], () => {
   dupQuery.value = ''
   duplicates.value = []
   placing.value = false
+  sectorChoice.value = d.sector || ''
+  newSector.value = ''
 }, { immediate: true })
 
 function use(number) {
@@ -141,7 +166,8 @@ async function save() {
   busy.value = true
   error.value = ''
   try {
-    const payload = { ...form.value, ...(validated.value ? { status: 'active' } : {}) }
+    const sector = sectorChoice.value === OTHER ? newSector.value : sectorChoice.value
+    const payload = { ...form.value, sector: sector || null, ...(validated.value ? { status: 'active' } : {}) }
     const { data } = props.destination ? await http.put(`/destinations/${props.destination.id}`, payload) : await http.post('/destinations', payload)
     emit('saved', data.data)
   } catch (e) {
