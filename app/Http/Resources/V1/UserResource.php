@@ -49,6 +49,8 @@ class UserResource extends JsonResource
             // Espace de l'application : équipe, livreur ou client
             'space' => $this->space(),
             'status' => $this->status,
+            // Compte supprimé avec un historique : anonymisé, gardé pour les courses et l'argent
+            'archived_at' => $this->archived_at,
             'last_login_at' => $this->last_login_at,
             'company' => CompanyResource::make($this->whenLoaded('company')),
             'merchant_id' => $this->merchant_id,

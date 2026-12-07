@@ -124,6 +124,9 @@ class StoreOrderRequest extends FormRequest
             'delivery_delay' => ['nullable', Rule::enum(DeliveryDelay::class)],
             'is_fragile' => ['boolean'],
             'is_express' => ['boolean'],
+            // Distribution, MAD : décharge fournie par le client, signée par le destinataire, photographiée et rendue
+            'requires_discharge' => ['boolean'],
+            'discharge_note' => ['nullable', 'string', 'max:255'],
             // API : false quand l'application appelante prévient elle-même l'équipe du client
             'notify_merchant' => ['sometimes', 'boolean'],
             'merchant_note' => ['nullable', 'string', 'max:1000'],

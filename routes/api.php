@@ -36,6 +36,8 @@ use App\Http\Controllers\Api\V1\DeliveryDayController;
 use App\Http\Controllers\Api\V1\DepartmentController;
 use App\Http\Controllers\Api\V1\DepartmentSlipController;
 use App\Http\Controllers\Api\V1\DestinationController;
+use App\Http\Controllers\Api\V1\DestinationSectorController;
+use App\Http\Controllers\Api\V1\DischargeSlipController;
 use App\Http\Controllers\Api\V1\FieldEventController;
 use App\Http\Controllers\Api\V1\FieldReportController;
 use App\Http\Controllers\Api\V1\FinanceController;
@@ -258,6 +260,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::get('users/summary', [UserController::class, 'summary'])->name('users.summary');
         Route::post('users/{user}/logout', [UserController::class, 'logout'])->name('users.logout');
         Route::get('users/{user}/history', [UserController::class, 'history'])->name('users.history');
+        // Suppression d'un compte : aperçu (définitive ou archivage, ce qui l'empêche) avant DELETE users/{user}
+        Route::get('users/{user}/removal', [UserController::class, 'removal'])->name('users.removal');
         Route::post('users/{user}/invitation', [InvitationController::class, 'store'])->middleware('throttle:20,1')->name('users.invitation');
         Route::apiResource('users', UserController::class);
 
@@ -415,6 +419,13 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('return-slips/{returnSlip}/hand-over', [ReturnSlipController::class, 'handOver'])->middleware('throttle:30,1')->name('return-slips.hand-over');
         Route::post('return-slips/{returnSlip}/cancel', [ReturnSlipController::class, 'cancel'])->name('return-slips.cancel');
         Route::get('return-slips/{returnSlip}/proof/{kind}', [ReturnSlipController::class, 'proof'])->whereIn('kind', ['signature', 'photo', 'photo-original'])->name('return-slips.proof');
+        // Décharges signées à rendre aux clients (distribution, MAD), sur un bon de remise (droits vérifiés dans le contrôleur)
+        Route::get('discharge-slips', [DischargeSlipController::class, 'index'])->name('discharge-slips.index');
+        Route::post('discharge-slips', [DischargeSlipController::class, 'store'])->name('discharge-slips.store');
+        Route::get('discharge-slips/{dischargeSlip}', [DischargeSlipController::class, 'show'])->name('discharge-slips.show');
+        Route::post('discharge-slips/{dischargeSlip}/hand-over', [DischargeSlipController::class, 'handOver'])->middleware('throttle:30,1')->name('discharge-slips.hand-over');
+        Route::post('discharge-slips/{dischargeSlip}/cancel', [DischargeSlipController::class, 'cancel'])->name('discharge-slips.cancel');
+        Route::get('discharge-slips/{dischargeSlip}/proof/{kind}', [DischargeSlipController::class, 'proof'])->whereIn('kind', ['signature', 'photo'])->name('discharge-slips.proof');
         // Remises au client confirmées par lui : bandeau du client, remises à vérifier par l'agence (droits vérifiés dans le contrôleur)
         Route::get('return-handovers/mine', [ReturnHandoverController::class, 'mine'])->name('return-handovers.mine');
         Route::get('return-handovers/review', [ReturnHandoverController::class, 'review'])->name('return-handovers.review');
@@ -464,6 +475,13 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::delete('departments/{department}', 'destroy')->name('departments.destroy');
         });
         // Annuaire des destinations (partagé par tous les clients)
+        // Secteurs d'activité de l'annuaire (noms dans le corps : accents, virgules, barres obliques)
+        Route::controller(DestinationSectorController::class)->group(function () {
+            Route::get('destination-sectors', 'index')->name('destination-sectors.index');
+            Route::post('destination-sectors', 'store')->name('destination-sectors.store');
+            Route::post('destination-sectors/rename', 'rename')->name('destination-sectors.rename');
+            Route::post('destination-sectors/remove', 'destroy')->name('destination-sectors.destroy');
+        });
         Route::controller(DestinationController::class)->group(function () {
             Route::get('destinations/suggest', 'suggest')->middleware('throttle:120,1')->name('destinations.suggest');
             Route::post('destinations/import', 'import')->middleware('throttle:10,1')->name('destinations.import');
@@ -474,6 +492,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::delete('destinations/{destination}', 'destroy')->name('destinations.destroy');
             Route::post('destinations/{destination}/merge', 'merge')->name('destinations.merge');
             Route::post('destinations/{destination}/location', 'locate')->name('destinations.locate');
+            Route::delete('destinations/{destination}/location', 'unlocate')->name('destinations.unlocate');
+            Route::delete('destinations/{destination}/locations/{location}', 'forgetLocation')->name('destinations.locations.destroy');
             Route::post('orders/{order}/locate', 'locateOrder')->middleware('throttle:30,1')->name('orders.locate');
         });
         Route::controller(DepartmentSlipController::class)->group(function () {
@@ -847,6 +867,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('messages', [CourierMessageController::class, 'mine'])->name('messages');
             Route::post('messages/{message}/ack', [CourierMessageController::class, 'acknowledge'])->name('messages.ack');
             Route::get('return-slips', [ReturnSlipController::class, 'mine'])->name('return-slips');
+            Route::get('discharge-slips', [DischargeSlipController::class, 'mine'])->name('discharge-slips');
             // Remise au client : QR code à lui faire scanner, remise de secours
             Route::post('return-handovers', [ReturnHandoverController::class, 'start'])->middleware('throttle:30,1')->name('return-handovers.start');
             Route::get('return-handovers/{returnHandover}', [ReturnHandoverController::class, 'show'])->name('return-handovers.show');

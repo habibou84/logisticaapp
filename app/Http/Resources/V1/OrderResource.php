@@ -110,6 +110,11 @@ class OrderResource extends JsonResource
                 'weight_kg' => $this->weight_kg,
                 'is_fragile' => $this->is_fragile,
                 'is_express' => $this->is_express,
+                // Distribution, MAD : décharge à faire signer au destinataire, puis rendue au client
+                'requires_discharge' => (bool) $this->requires_discharge,
+                'discharge_note' => $this->discharge_note,
+                'discharge_returned_at' => $this->discharge_returned_at,
+                'discharge_slip_id' => $this->discharge_slip_id,
                 'merchant_note' => $this->merchant_note,
                 // Clients sous formule : pli, colis ou chèque, délai souhaité
                 'shipment_type' => $this->shipment_type?->value,

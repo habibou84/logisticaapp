@@ -4,7 +4,7 @@
     :intro="automation ? 'Ce qui se fait tout seul pour les livraisons : validation des courses, journée, ramassages et livraisons confiés aux livreurs, acceptation des missions.' : 'Colis à reporter, livreurs, étiquettes, photos, tableau de bord, distribution et MAD.'"
   >
     <!-- Livraison › Automatisation : le planning à côté, puis les réglages de ce qui se fait tout seul -->
-    <RouterLink v-if="automation && auth.can('planning.manage')" to="/admin/activite/planning" class="card flex items-center gap-3 p-4 hover:border-slate-400">
+    <RouterLink v-if="automation && auth.can('planning.manage')" to="/admin/planning" class="card flex items-center gap-3 p-4 hover:border-slate-400">
       <Icone nom="planning" taille="grande" />
       <span class="min-w-0 flex-1">
         <span class="block font-semibold">Planning des livreurs</span>
@@ -160,7 +160,7 @@
         <h2 class="font-semibold">Ramassage automatique</h2>
         <p class="text-sm text-slate-600">
           Les ramassages des courses validées vont au livreur prévu par le
-          <RouterLink to="/admin/activite/planning" class="text-blue-600 underline">planning des livreurs</RouterLink>
+          <RouterLink to="/admin/planning" class="text-blue-600 underline">planning des livreurs</RouterLink>
           (ou à son remplaçant). Sans règle pour la course, rien ne change : l'équipe la confie.
         </p>
         <div class="grid sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Ramassage automatique">

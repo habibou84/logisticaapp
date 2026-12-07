@@ -205,6 +205,17 @@
               <input v-model="form.is_fragile" type="checkbox" class="mt-1">
               <span><b class="flex items-center gap-1"><Icone nom="fragile" taille="petite" />Fragile</b><span class="text-texte-secondaire">Signalé au livreur et sur l'étiquette</span></span>
             </label>
+            <!-- Décharge : fournie par le client au ramassage, signée par le destinataire, photographiée, rendue au client -->
+            <label :class="['flex cursor-pointer items-start gap-2 rounded-lg p-2.5 text-sm sm:col-span-2', form.requires_discharge ? 'border-2 border-indigo-700 bg-indigo-50' : 'border border-bordure-champ']">
+              <input v-model="form.requires_discharge" type="checkbox" class="mt-1">
+              <span><b class="flex items-center gap-1"><Icone nom="decharge" taille="petite" />Décharge</b><span class="text-texte-secondaire">Le client remet la décharge au livreur au ramassage ; le destinataire la signe, le livreur la photographie pour valider la livraison puis la rapporte au client.</span></span>
+            </label>
+          </div>
+          <div v-if="form.requires_discharge" class="mt-2 rounded-lg bg-indigo-50 p-3">
+            <label class="label" for="discharge-note">Précision sur la décharge (facultatif)</label>
+            <input id="discharge-note" v-model="form.discharge_note" maxlength="255" class="input" placeholder="Ex. : décharge en 2 exemplaires, un reste au destinataire">
+            <p class="mt-1 text-sm text-texte-secondaire">Montrée au livreur avec le rappel de la décharge.</p>
+            <p v-if="errors.discharge_note" class="field-error">{{ errors.discharge_note[0] }}</p>
           </div>
         </div>
       </section>
@@ -437,6 +448,9 @@ const form = reactive({
   merchant_reference: '',
   is_express: false,
   is_fragile: false,
+  // Distribution, MAD : décharge à faire signer et à rendre au client
+  requires_discharge: false,
+  discharge_note: '',
   merchant_note: '',
   pickup_zone_id: null,
   pickup_address: '',
@@ -798,6 +812,11 @@ async function submit(again = false) {
   try {
     const payload = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== '' && v !== null))
     if (isMerchant.value) delete payload.merchant_id
+    // Décharge : distribution et MAD seulement
+    if (!billingPlan.value || !form.requires_discharge) {
+      delete payload.requires_discharge
+      delete payload.discharge_note
+    }
     if (!form.deliver_today_anyway) delete payload.deliver_today_anyway
     if (form.pickup_hub_id) {
       delete payload.pickup_zone_id

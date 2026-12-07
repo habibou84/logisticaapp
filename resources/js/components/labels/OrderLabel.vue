@@ -11,6 +11,7 @@
           <b class="uppercase">{{ order.activity_label }}</b><template v-if="quantity"> · {{ quantity }}</template>
           <span v-if="order.package.is_express" class="tag">EXPRESS</span>
           <span v-if="order.package.is_fragile" class="tag">FRAGILE</span>
+          <span v-if="order.package.requires_discharge" class="tag">DÉCHARGE</span>
         </p>
       </div>
       <img :src="qr" alt="QR code de suivi" class="w-[2.4cm] h-[2.4cm]">
@@ -79,6 +80,7 @@
       <p class="text-sm font-semibold ml-auto">
         <span v-if="order.package.is_fragile" class="tag">FRAGILE</span>
         <span v-if="order.package.is_express" class="tag">EXPRESS</span>
+        <span v-if="order.package.requires_discharge" class="tag">DÉCHARGE</span>
       </p>
     </div>
   </div>

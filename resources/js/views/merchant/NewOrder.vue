@@ -156,6 +156,10 @@
           <label class="m-label" for="address">Adresse et repère</label>
           <input id="address" autocomplete="jibiat-off" v-model="form.delivery_address" class="m-input" placeholder="Ex. : Siporex, résidence Les Palmiers, face pharmacie">
         </div>
+        <div>
+          <label class="m-label" for="desc">Contenu du colis</label>
+          <input id="desc" autocomplete="jibiat-off" v-model="form.description" class="m-input" placeholder="Ex. : 2 robes, 1 sac">
+        </div>
       </section>
 
       <!-- 3. Distribution, MAD : l'envoi (rien à encaisser, facture du mois) -->
@@ -217,6 +221,20 @@
           <ChoiceChips v-model="form.delivery_delay" :options="DELAYS" :columns="3" label="Délai de livraison" />
         </div>
         <p v-else-if="plan" class="text-sm text-slate-600"><Icone nom="chrono" taille="petite" class="inline align-[-0.15em]" /> Délai du contrat : <strong>{{ plan.delivery_delay.replace('h', ' h') }}</strong></p>
+        <!-- Décharge : vous la remettez au livreur au ramassage ; signée par le destinataire, elle vous est rapportée -->
+        <div>
+          <label :class="['tap flex items-start gap-3 rounded-xl px-4 py-3 ring-1', form.requires_discharge ? 'ring-2 ring-[var(--app-color)] bg-white' : 'ring-slate-200 bg-white']">
+            <input v-model="form.requires_discharge" type="checkbox" class="mt-0.5 h-5 w-5 accent-[var(--app-color)]">
+            <span>
+              <span class="flex items-center gap-1.5 font-semibold"><Icone nom="decharge" taille="petite" />Décharge</span>
+              <span class="block text-sm text-slate-600">Remettez la décharge au livreur au ramassage : le destinataire la signe, le livreur la photographie et vous la rapporte.</span>
+            </span>
+          </label>
+          <div v-if="form.requires_discharge" class="mt-2">
+            <label class="m-label" for="discharge-note">Précision sur la décharge <span class="font-normal text-slate-600">(facultatif)</span></label>
+            <input id="discharge-note" v-model="form.discharge_note" maxlength="255" autocomplete="jibiat-off" class="m-input" placeholder="Ex. : 2 exemplaires, un reste au destinataire">
+          </div>
+        </div>
         <div v-if="form.activity === 'mad' && space.space?.couriers?.length" class="rounded-xl bg-slate-50 p-3 text-sm">
           <p class="flex items-center gap-1.5 font-medium"><Icone nom="livreur" taille="petite" />Vos livreurs attitrés</p>
           <p class="text-slate-600">{{ space.space.couriers.map((c) => `${c.name} (${c.status_label.toLowerCase()})`).join(', ') }}</p>
@@ -291,11 +309,12 @@
       <!-- Le reste, seulement si besoin -->
       <section class="m-card px-4 py-1">
         <button type="button" class="tap w-full flex items-center justify-between rounded-xl py-3 text-[15px] font-semibold text-slate-800" :aria-expanded="showMore" @click="showMore = !showMore">
-          <span>{{ showMore ? '−' : '＋' }} Contenu du colis, message au livreur…</span>
+          <span>{{ showMore ? '−' : '＋' }} {{ internal ? 'Contenu du colis, message au livreur…' : 'Message au livreur, autre numéro…' }}</span>
           <span v-if="!showMore && extrasSummary" class="truncate pl-2 text-xs font-normal text-slate-600">{{ extrasSummary }}</span>
         </button>
         <div v-show="showMore" class="space-y-4 pt-1 pb-4">
-          <div>
+          <!-- Courrier interne : pas d'étape « Où livrer », le contenu reste ici -->
+          <div v-if="internal">
             <label class="m-label" for="desc">Que contient le colis ?</label>
             <input id="desc" autocomplete="jibiat-off" v-model="form.description" class="m-input" placeholder="Ex. : 2 robes, 1 sac">
           </div>
@@ -442,6 +461,9 @@ const blank = () => ({
   description: '',
   is_express: false,
   is_fragile: false,
+  // Distribution, MAD : décharge à faire signer et à rapporter
+  requires_discharge: false,
+  discharge_note: '',
   merchant_note: '',
 })
 
@@ -629,7 +651,7 @@ const zoneName = computed(() => selectedZone.value?.full_name || '—')
 const zoneOf = (recipient) => zones.value.find((z) => z.id === recipient.zone_id)?.full_name
 // Options remplies, rappelées quand la section est repliée
 const extrasSummary = computed(() => [
-  form.description,
+  internal.value ? form.description : null,
   form.is_express ? 'Express' : null,
   form.is_fragile ? 'Fragile' : null,
   form.merchant_note ? 'message au livreur' : null,
@@ -726,7 +748,7 @@ function applyParsed(data) {
   zoneChoices.value = data.zones || []
   // Commune la plus probable choisie, les autres proposées au-dessus du champ
   if (zoneChoices.value.length) form.delivery_zone_id = zoneChoices.value[0].id
-  if (data.description || data.merchant_note || data.recipient_phone2) showMore.value = true
+  if ((internal.value && data.description) || data.merchant_note || data.recipient_phone2) showMore.value = true
   fromMessage.value = true
   checkDuplicates()
 }
@@ -794,6 +816,11 @@ async function submit() {
   try {
     const payload = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== '' && v !== null))
     if (billed.value) delete payload.items_amount
+    // Décharge : distribution et MAD seulement
+    if (!billed.value || !form.requires_discharge) {
+      delete payload.requires_discharge
+      delete payload.discharge_note
+    }
     if (pickedItems.value.length && !billed.value) payload.items = pickedItems.value.map(({ product_id, quantity, unit_price }) => ({ product_id, quantity, unit_price }))
     if (source.value) payload.pickup_hub_id = source.value
     // Départ saisi : e-commerce, hors entrepôt ; sinon l'adresse du client ou du département (serveur)

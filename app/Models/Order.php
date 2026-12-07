@@ -96,6 +96,9 @@ class Order extends Model
         'weight_kg',
         'is_fragile',
         'is_express',
+        // Distribution, MAD : décharge à faire signer au destinataire, photographiée, puis rendue au client
+        'requires_discharge',
+        'discharge_note',
         'merchant_note',
         'delivery_fee',
         'surcharges_total',
@@ -154,6 +157,8 @@ class Order extends Model
             'weight_kg' => 'float',
             'is_fragile' => 'boolean',
             'is_express' => 'boolean',
+            'requires_discharge' => 'boolean',
+            'discharge_returned_at' => 'datetime',
             'is_shipping' => 'boolean',
             'shipping_fee' => 'integer',
             'return_requested' => 'boolean',
@@ -209,6 +214,13 @@ class Order extends Model
             // Type ou nombre changé à la main : le détail des envois de la course n'est plus à jour
             if ($order->exists && $order->isDirty(['shipment_type', 'shipment_quantity']) && ! $order->isDirty('shipment_contents')) {
                 $order->shipment_contents = null;
+            }
+            // Décharge : distribution et MAD seulement ; sa précision n'a de sens qu'avec elle
+            if ($order->activity === Activity::Ecommerce) {
+                $order->requires_discharge = false;
+            }
+            if (! $order->requires_discharge) {
+                $order->discharge_note = null;
             }
             // Ce qu'est le pli : seulement pour un pli (ou une course qui en contient)
             if ($order->shipment_type !== ShipmentType::Pli && ! collect($order->shipment_contents ?? [])->contains('type', ShipmentType::Pli->value)) {
@@ -356,6 +368,12 @@ class Order extends Model
     public function returnSlip(): BelongsTo
     {
         return $this->belongsTo(ReturnSlip::class);
+    }
+
+    /** Bon de remise des décharges (décharge signée rendue au client) */
+    public function dischargeSlip(): BelongsTo
+    {
+        return $this->belongsTo(DischargeSlip::class);
     }
 
     /**
