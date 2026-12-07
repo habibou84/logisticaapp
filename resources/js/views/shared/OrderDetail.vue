@@ -43,6 +43,8 @@
         <div class="grid sm:grid-cols-2 gap-4">
           <div v-if="order.from_warehouse" class="card p-4 text-sm space-y-1">
             <h2 class="flex items-center gap-1.5 font-semibold mb-2"><Icone nom="depot" />Départ de l'entrepôt · {{ order.pickup.hub_name }}</h2>
+            <!-- Le client d'abord : c'est lui que l'équipe cherche en ouvrant la fiche -->
+            <p v-if="order.merchant" class="font-semibold uppercase">{{ order.merchant.business_name }}</p>
             <p>{{ order.pickup.zone_name }} · {{ order.pickup.address || '—' }}</p>
             <p v-if="order.pickup.landmark" class="text-slate-600">Repère : {{ order.pickup.landmark }}</p>
             <p :class="order.prepared_at ? 'text-emerald-700' : 'text-amber-700'">
@@ -51,6 +53,8 @@
           </div>
           <div v-else class="card p-4 text-sm space-y-1">
             <h2 class="font-semibold mb-2">{{ isCollect(order.activity) ? 'Collecte' : 'Ramassage' }} · {{ order.pickup.zone_name }}</h2>
+            <!-- Le client d'abord : c'est lui que l'équipe cherche en ouvrant la fiche -->
+            <p v-if="order.merchant" class="font-semibold uppercase">{{ order.merchant.business_name }}</p>
             <p>{{ order.pickup.contact_name }} · <a :href="telLink(order.pickup.phone)" class="text-blue-600">{{ order.pickup.phone }}</a></p>
             <p>{{ order.pickup.address || '—' }}</p>
             <p v-if="order.pickup.landmark" class="text-slate-600">Repère : {{ order.pickup.landmark }}</p>
@@ -163,7 +167,6 @@
             <p>{{ dischargeState }}</p>
           </div>
           <div><p class="text-slate-600">Tentatives</p><p>{{ order.attempts_count }} / {{ order.max_attempts }}</p></div>
-          <div v-if="order.merchant"><p class="text-slate-600">Client</p><p>{{ order.merchant.business_name }}</p></div>
         </div>
 
         <div v-if="order.items?.length" class="card p-4 text-sm">
@@ -193,7 +196,7 @@
       <!-- Actions -->
       <div class="space-y-4">
         <div v-if="isDispatcher && !isFinal" class="card p-4 space-y-3">
-          <h2 class="font-semibold">Dispatch</h2>
+          <h2 class="font-semibold">Assigner</h2>
           <p v-if="order.merchant_decision" class="rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
             <Icone nom="client" taille="petite" class="inline align-[-0.15em]" /> {{ order.merchant_decision.by || 'Le client' }} a décidé : {{ order.merchant_decision.kind === 'redeliver' ? `relivrer le ${date(order.merchant_decision.date)}` : 'faire revenir le colis' }}
           </p>
@@ -224,7 +227,7 @@
           <button v-if="nextStatuses.length" class="btn-secondary w-full" @click="openStatus(nextStatuses)">Changer le statut…</button>
         </div>
 
-        <!-- Note de suivi de l'équipe (Réglages › Motifs) -->
+        <!-- Motif de suivi de l'équipe (Réglages › Motifs) -->
         <OrderFollowUp v-if="canFollowUp" :order="order" @changed="(o) => (order = o)" />
         <OrderRenew v-if="canRenew" :key="order.id" :order="order" />
 
