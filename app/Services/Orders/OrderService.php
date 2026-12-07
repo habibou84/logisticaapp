@@ -7,6 +7,7 @@ use App\Enums\FeePayer;
 use App\Enums\OrderEventType;
 use App\Enums\OrderStatus;
 use App\Enums\ReturnCause;
+use App\Enums\ShipmentType;
 use App\Exceptions\BusinessRuleException;
 use App\Models\Company;
 use App\Models\Hub;
@@ -51,6 +52,10 @@ class OrderService
         'merchant_reference', 'description', 'package_size', 'weight_kg', 'is_fragile', 'is_express', 'merchant_note',
         // Clients sous formule (distribution, MAD) : type d'envoi et délai
         'shipment_type', 'shipment_quantity', 'pli_kind', 'declared_value', 'delivery_delay',
+        // Envois remis ensemble : détail (MAD, une course) ou courses de la même saisie (distribution)
+        'shipment_contents', 'shipment_group',
+        // Distribution, MAD : décharge à faire signer et à rendre au client (sans supplément)
+        'requires_discharge', 'discharge_note',
     ];
 
     private const MONEY_FIELDS = ['items_amount', 'fee_payer'];
@@ -66,6 +71,57 @@ class OrderService
         private readonly Departments $departments,
         private readonly Destinations $destinations,
     ) {}
+
+    /**
+     * Saisie avec plusieurs types d'envoi remis ensemble (shipment_contents : chèques, plis, colis) : une seule
+     * course, qui garde le détail des envois. Distribution : chaque type est facturé avec sa règle (une ligne de
+     * facturation par type, ClientPricing) ; MAD : facturation à la course, inchangée. E-commerce : une course
+     * ordinaire.
+     *
+     * @param  array<string, mixed>  $data  données validées (StoreOrderRequest)
+     * @return list<Order> la course créée (liste d'un élément)
+     */
+    public function createShipments(User $actor, Merchant $merchant, array $data, string $source = 'dashboard'): array
+    {
+        $contents = self::contents($data['shipment_contents'] ?? null);
+        unset($data['shipment_contents'], $data['shipment_group']);
+        if ($contents === [] || $this->activity($actor, $merchant, $data['activity'] ?? null) === Activity::Ecommerce) {
+            return [$this->create($actor, $merchant, $data, $source)];
+        }
+        [$first] = $contents;
+
+        return [$this->create($actor, $merchant, [
+            ...$data,
+            'shipment_type' => $first['type'],
+            'shipment_quantity' => $first['quantity'],
+            'shipment_contents' => count($contents) > 1 ? $contents : null,
+        ], $source)];
+    }
+
+    /**
+     * Envois remis ensemble, dans l'ordre chèque, pli, colis, avec leur nombre (plusieurs colis : facturés comme
+     * un seul, sur leur poids total).
+     *
+     * @return list<array{type: string, quantity: int}>
+     */
+    public static function contents(mixed $lines): array
+    {
+        $byType = [];
+        foreach (is_array($lines) ? $lines : [] as $line) {
+            $type = ShipmentType::tryFrom((string) ($line['type'] ?? ''));
+            if ($type !== null) {
+                $byType[$type->value] = min(10000, max(1, (int) ($line['quantity'] ?? 1)));
+            }
+        }
+        $ordered = [];
+        foreach ([ShipmentType::Cheque, ShipmentType::Pli, ShipmentType::Colis] as $type) {
+            if (isset($byType[$type->value])) {
+                $ordered[] = ['type' => $type->value, 'quantity' => $byType[$type->value]];
+            }
+        }
+
+        return $ordered;
+    }
 
     /**
      * @param  array<string, mixed>  $data  données validées (StoreOrderRequest)
@@ -102,6 +158,10 @@ class OrderService
             // Annuaire des destinations : la destination choisie remplit la fiche
             $data = $this->destinations->prepare($merchant, $activity->value, $data);
 
+            // Détail des envois : course de distribution ou de MAD qui en contient de plusieurs types (createShipments)
+            $contents = self::contents($data['shipment_contents'] ?? null);
+            $data['shipment_contents'] = $activity !== Activity::Ecommerce && count($contents) > 1 ? $contents : null;
+
             // Distribution et MAD : rien à encaisser auprès du destinataire, la course passe sur la facture du mois
             if ($activity !== Activity::Ecommerce) {
                 $this->assertNoCollection($activity, $data);
@@ -121,11 +181,16 @@ class OrderService
             if ($hub === null) {
                 $data['pickup_zone_id'] ??= $merchant->pickup_zone_id;
                 $data['pickup_address'] ??= $merchant->pickup_address;
-                $data['pickup_landmark'] ??= $merchant->pickup_landmark;
                 $data['pickup_contact_name'] ??= $merchant->contact_name ?? $merchant->business_name;
                 $data['pickup_phone'] ??= $merchant->phone;
-                $data['pickup_lat'] ??= $merchant->pickup_lat;
-                $data['pickup_lng'] ??= $merchant->pickup_lng;
+                // Repère et position GPS du client : seulement quand la course part de son adresse habituelle
+                $usual = (int) $data['pickup_zone_id'] === (int) $merchant->pickup_zone_id
+                    && trim((string) $data['pickup_address']) === trim((string) $merchant->pickup_address);
+                if ($usual) {
+                    $data['pickup_landmark'] ??= $merchant->pickup_landmark;
+                    $data['pickup_lat'] ??= $merchant->pickup_lat;
+                    $data['pickup_lng'] ??= $merchant->pickup_lng;
+                }
             }
 
             if ($data['pickup_zone_id'] === null) {
@@ -163,11 +228,13 @@ class OrderService
             ]);
             $order->cod_amount = Order::computeCodAmount($itemsAmount, $order->totalFees(), $feePayer);
             $this->departments->assertQuota($actor, $order);
-            // Courrier interne : le département n'entre pas dans le carnet des destinataires
-            $order->recipient_id = empty($data['to_department_id']) ? $this->rememberRecipient($merchant, $data)->id : null;
+            // Courrier interne (département ou siège) : il n'entre pas dans le carnet des destinataires
+            $order->recipient_id = empty($data['to_department_id']) && empty($data['to_headquarters']) ? $this->rememberRecipient($merchant, $data)->id : null;
             $order->save();
             // L'annuaire apprend de la course (destination reliée, corrigée ou ajoutée)
-            $this->destinations->learn($order, $actor);
+            if (empty($data['to_headquarters'])) {
+                $this->destinations->learn($order, $actor);
+            }
 
             $location = $items !== [] ? $this->stock->location($merchant, $hub) : null;
             foreach ($items as $item) {
@@ -189,8 +256,16 @@ class OrderService
                 'meta' => ['source' => $source],
             ]);
 
-            // Règles de validation : journée fermée (heure limite ou dispatch) → livraison au prochain jour
-            $postponed = $this->deliveryDay->postponeIfClosed($order, $company);
+            // Règles de validation : journée fermée (heure limite ou dispatch) → livraison au prochain jour,
+            // sauf si l'administrateur ou le dispatch a confirmé la livraison aujourd'hui
+            $postponed = null;
+            if (! empty($data['deliver_today_anyway']) && $this->deliveryDay->canForceToday($actor)) {
+                if ($kept = $this->deliveryDay->keepToday($order, $company)) {
+                    $this->journal->record($order, $actor, OrderEventType::Note, ['note' => "Prévue aujourd'hui malgré la fermeture ({$kept})"]);
+                }
+            } else {
+                $postponed = $this->deliveryDay->postponeIfClosed($order, $company);
+            }
 
             // Demande d'un agent : d'abord l'accord du chef de son service, puis la validation habituelle
             if ($this->departments->needsApproval($actor, $order)) {
@@ -311,6 +386,8 @@ class OrderService
                     'shipment_type' => $order->shipment_type?->value,
                     'shipment_quantity' => $order->shipment_quantity,
                     'delivery_delay' => $order->delivery_delay?->value,
+                    // Plusieurs types d'envoi : chaque type garde sa ligne de facturation (sauf type ou nombre changé)
+                    'shipment_contents' => $order->isDirty(['shipment_type', 'shipment_quantity']) ? null : $order->shipment_contents,
                     // Colis d'un lot : reste dans son lot (sans se compter lui-même)
                     ...($order->billing_basis !== null && str_starts_with((string) $order->billing_basis, 'lot')
                         ? ['billing_plan_id' => $order->billing_plan_id, 'exclude_order_id' => $order->id] : []),

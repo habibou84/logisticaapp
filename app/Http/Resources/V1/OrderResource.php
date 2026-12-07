@@ -4,6 +4,7 @@ namespace App\Http\Resources\V1;
 
 use App\Enums\OrderEventType;
 use App\Enums\OrderStatus;
+use App\Enums\ShipmentType;
 use App\Models\Department;
 use App\Models\Order;
 use App\Services\Departments\Departments;
@@ -109,12 +110,25 @@ class OrderResource extends JsonResource
                 'weight_kg' => $this->weight_kg,
                 'is_fragile' => $this->is_fragile,
                 'is_express' => $this->is_express,
+                // Distribution, MAD : décharge à faire signer au destinataire, puis rendue au client
+                'requires_discharge' => (bool) $this->requires_discharge,
+                'discharge_note' => $this->discharge_note,
+                'discharge_returned_at' => $this->discharge_returned_at,
+                'discharge_slip_id' => $this->discharge_slip_id,
                 'merchant_note' => $this->merchant_note,
                 // Clients sous formule : pli, colis ou chèque, délai souhaité
                 'shipment_type' => $this->shipment_type?->value,
                 'shipment_type_label' => $this->shipment_type?->label(),
                 // Plis ou chèques remis ensemble (1 : un seul envoi)
                 'shipment_quantity' => (int) ($this->shipment_quantity ?? 1),
+                // Chèques, plis et colis remis dans la même course (vide : un seul type)
+                'shipment_contents' => array_map(fn (array $c) => [
+                    'type' => $c['type'],
+                    'label' => ShipmentType::tryFrom($c['type'])?->label(),
+                    'quantity' => (int) $c['quantity'],
+                ], $this->shipment_contents ?? []),
+                // Anciennes courses de distribution saisies ensemble (une par type d'envoi)
+                'shipment_group' => $this->shipment_group,
                 // Pli : ce que c'est (facture, courrier, carte d'invitation…)
                 'pli_kind' => $this->pli_kind,
                 // Valeur déclarée du colis (F CFA)
@@ -122,6 +136,9 @@ class OrderResource extends JsonResource
                 'delivery_delay' => $this->delivery_delay?->value,
             ],
             // Distribution, MAD : rien à encaisser, la course passe sur la facture du mois
+            // Gardée aujourd'hui malgré l'heure limite (administrateur, dispatch) et toujours prévue ce jour-là
+            'after_cutoff' => (bool) $this->after_cutoff
+                && $this->delivery_scheduled_date?->toDateString() === $this->first_delivery_date?->toDateString(),
             'billed_monthly' => in_array($this->activity, ActivityOptions::ACTIVITIES, true),
             // Preuve de remise demandée au livreur (réglages de l'entreprise ou du contrat), et celle reçue
             // (accusé de réception sur l'étiquette : sa photo est demandée)
@@ -158,6 +175,15 @@ class OrderResource extends JsonResource
                 'basis' => $this->billing_basis,
                 'label' => $this->pricing_details['billing']['label'] ?? null,
                 'amount' => $this->billing_amount,
+                // Plusieurs types d'envoi : une ligne par type (envoi, base, libellé, montant, envois comptés)
+                'lines' => array_map(fn (array $l) => [
+                    'type' => $l['type'] ?? null,
+                    'quantity' => (int) ($l['quantity'] ?? 1),
+                    'basis' => $l['basis'] ?? null,
+                    'label' => $l['label'] ?? null,
+                    'amount' => (int) ($l['amount'] ?? 0),
+                    'units' => (int) ($l['units'] ?? 1),
+                ], $this->pricing_details['billing']['lines'] ?? []),
             ] : null,
             'amounts' => [
                 'delivery_fee' => $this->delivery_fee,

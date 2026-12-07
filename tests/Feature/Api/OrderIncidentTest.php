@@ -134,7 +134,8 @@ class OrderIncidentTest extends TestCase
 
     public function test_after_max_attempts_only_a_return_is_possible(): void
     {
-        $this->company->update(['default_max_attempts' => 2]);
+        // Remise sans confirmation du client (réglage coupé) : on teste ici le parcours des tentatives
+        $this->company->update(['default_max_attempts' => 2, 'return_confirmation' => false]);
         $order = $this->orderOutForDelivery();
 
         $this->move($order, 'delivery_failed', ['incident_reason_id' => $this->reason('absent')])->assertOk();

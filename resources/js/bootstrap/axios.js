@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { appLock, nativeApp, siteOrigin } from '../native'
+import { appLock, nativeApp, preprodBuild, preprodHeaders, setPreprodCode, siteOrigin } from '../native'
 import { currentSpace, getToken, LOGIN_PAGES, setToken } from './session'
 
 const http = axios.create({
@@ -13,6 +13,7 @@ const http = axios.create({
 http.interceptors.request.use((config) => {
   // Application : l'API est celle de l'entreprise choisie sur l'appareil
   if (nativeApp) config.baseURL = `${siteOrigin()}/api/v1`
+  Object.assign(config.headers, preprodHeaders())
   const token = getToken()
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
@@ -46,6 +47,24 @@ function retryWhenUnavailable(instance) {
     return instance(config)
   })
 }
+
+// Pages publiques (suivi, report) : axios directement, avec le code de la préproduction s'il y en a un
+axios.interceptors.request.use((config) => {
+  Object.assign(config.headers, preprodHeaders())
+  return config
+})
+
+// Application de préproduction : code d'accès changé sur le serveur → on le redemande
+function forgetPreprodCode(error) {
+  const message = error.response?.data?.message || ''
+  if (preprodBuild && error.response?.status === 403 && message.startsWith('Code d\'accès')) {
+    setPreprodCode(null)
+    window.location.reload()
+  }
+  return Promise.reject(error)
+}
+http.interceptors.response.use(undefined, forgetPreprodCode)
+axios.interceptors.response.use(undefined, forgetPreprodCode)
 
 retryWhenUnavailable(http)
 // Pages publiques (suivi de colis, report de livraison) : elles utilisent axios directement

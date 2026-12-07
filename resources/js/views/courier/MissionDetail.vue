@@ -7,14 +7,14 @@
       <div class="flex items-center justify-between">
         <span class="text-xs font-semibold uppercase tracking-wide text-[var(--app-color)]">
           {{ mission.type_label }}
-          <span v-if="billed" :class="['ml-1 rounded-full px-2 py-0.5 normal-case tracking-normal', order.activity === 'mad' ? 'bg-violet-100 text-violet-800' : 'bg-amber-100 text-amber-800']">{{ order.activity_label }}</span>
+          <span v-if="billed" :class="['ml-1 rounded-full px-2 py-0.5 normal-case tracking-normal', order.activity === 'mad' ? 'bg-slate-100 text-slate-700' : 'bg-amber-50 text-amber-800']">{{ order.activity_label }}</span>
         </span>
         <StatusBadge :status="order.status" :label="order.status_label" />
       </div>
-      <p v-if="mission.offline" class="rounded-xl bg-sky-50 text-sky-900 p-3 text-sm">
+      <p v-if="mission.offline" class="rounded-xl bg-blue-50 text-blue-900 p-3 text-sm">
         <Icone nom="sablier" taille="petite" class="inline" /> Enregistré sur votre téléphone : envoi automatique au retour du réseau.
       </p>
-      <p v-if="shipping" class="rounded-xl bg-indigo-50 text-indigo-900 p-3 font-medium">
+      <p v-if="shipping" class="rounded-xl bg-blue-50 text-blue-900 p-3 font-medium">
         <Icone nom="expedition" taille="petite" class="inline" /> Expédition : déposez le colis à la gare ou chez le transporteur, payez l'envoi et gardez le ticket.
       </p>
       <p v-if="mission.gain" class="text-sm font-semibold text-emerald-700"><Icone nom="gain" taille="petite" class="inline" /> Votre gain prévu : + {{ money(mission.gain) }}</p>
@@ -28,7 +28,7 @@
         <button type="button" class="font-semibold text-[var(--app-color)]" :disabled="locating" @click="locateHere">{{ locating ? 'Position…' : 'Je suis sur place : enregistrer' }}</button>
       </div>
       <!-- Département du client : chez qui ramasser, à qui remettre -->
-      <p v-if="targetDepartment" class="rounded-xl bg-violet-50 p-3 text-violet-900">
+      <p v-if="targetDepartment" class="rounded-xl bg-slate-100 p-3 text-slate-800">
         <Icone nom="entreprise" taille="petite" class="inline" /> <strong>{{ targetDepartment.label }}</strong><template v-if="targetDepartment.location"> · {{ targetDepartment.location }}</template>
         <span v-if="targetDepartment.manager_name" class="block text-sm"><Icone nom="client" taille="petite" class="inline" /> {{ targetDepartment.manager_name }}</span>
         <span v-if="mission.type === 'pickup' && order.to_department" class="block text-sm">Courrier interne vers {{ order.to_department.label }}</span>
@@ -42,30 +42,22 @@
         <Icone nom="sablier" taille="petite" class="inline" /> Envoyé, en attente de validation : <strong>{{ order.proposal.summary }}</strong> ({{ order.proposal.reason }})
       </p>
       <!-- Distribution, MAD : consignes permanentes de l'adresse (annuaire) -->
-      <p v-if="mission.type === 'delivery' && order.destination?.instructions" class="rounded-xl bg-violet-50 p-3 text-sm text-violet-900 whitespace-pre-line"><Icone nom="annuaire" taille="petite" class="inline" /> {{ order.destination.instructions }}</p>
+      <p v-if="mission.type === 'delivery' && order.destination?.instructions" class="rounded-xl bg-slate-100 p-3 text-sm text-slate-800 whitespace-pre-line"><Icone nom="annuaire" taille="petite" class="inline" /> {{ order.destination.instructions }}</p>
       <!-- Consignes du destinataire déjà signalées (heure, personne, lieu, repère) -->
-      <div v-if="order.instructions?.length" class="rounded-xl bg-sky-50 p-3 text-sm text-sky-900 space-y-1">
+      <div v-if="order.instructions?.length" class="rounded-xl bg-blue-50 p-3 text-sm text-blue-900 space-y-1">
         <p class="font-semibold"><Icone nom="note" taille="petite" class="inline" /> Consignes du destinataire</p>
         <p v-for="c in order.instructions" :key="c.id">{{ c.label }}<template v-if="c.note"> : <strong>{{ c.note }}</strong></template></p>
       </div>
 
-      <div class="grid grid-cols-3 gap-2 pt-2">
-        <a :href="telLink(target.phone)" class="tap rounded-2xl bg-slate-100 py-3 flex flex-col items-center gap-1 text-sm font-medium active:bg-slate-200">
-          <Icone nom="appeler" taille="grande" />Appeler
-        </a>
-        <a :href="whatsappLink(target.phone)" target="_blank" class="tap rounded-2xl bg-slate-100 py-3 flex flex-col items-center gap-1 text-sm font-medium active:bg-slate-200">
-          <Icone nom="message" taille="grande" />WhatsApp
-        </a>
-        <a :href="mapsLink(target.lat, target.lng, `${target.address || ''} ${target.zone}`)" target="_blank" class="tap rounded-2xl bg-slate-100 py-3 flex flex-col items-center gap-1 text-sm font-medium active:bg-slate-200">
-          <Icone nom="itineraire" taille="grande" />Itinéraire
-        </a>
-      </div>
+      <ContactActions class="pt-2" :phone="target.phone" :maps-href="mapsLink(target.lat, target.lng, `${target.address || ''} ${target.zone}`)" />
       <a v-if="target.phone2" :href="telLink(target.phone2)" class="block text-center text-sm text-[var(--app-color)] font-medium pt-1"><Icone nom="appeler" taille="petite" class="inline" /> Autre numéro : {{ target.phone2 }}</a>
     </section>
 
     <!-- Argent et colis -->
     <section class="m-card p-4 space-y-2">
-      <p v-if="billed && mission.type !== 'pickup'" class="rounded-xl bg-slate-50 p-3 text-slate-700">
+      <!-- Retour : on rapporte le colis, aucun encaissement -->
+      <p v-if="mission.type === 'return'" class="rounded-xl bg-slate-50 p-3 font-semibold text-slate-700"><Icone nom="retourner" taille="petite" class="inline" /> Colis à rendre · rien à encaisser</p>
+      <p v-else-if="billed && mission.type !== 'pickup'" class="rounded-xl bg-slate-50 p-3 text-slate-700">
         Rien à encaisser : course facturée au client chaque mois.
         <span v-if="proofList" class="block text-sm">À la remise : {{ proofList }}.</span>
       </p>
@@ -73,22 +65,32 @@
         <span class="text-slate-600">À encaisser</span>
         <span class="text-3xl font-bold">{{ money(order.amounts.cod_amount) }}</span>
       </div>
-      <p v-if="order.from_warehouse && mission.type === 'delivery' && ['delivery_assigned', 'at_hub'].includes(order.status)" class="rounded-xl bg-sky-50 p-3 text-sky-900">
+      <p v-if="order.from_warehouse && mission.type === 'delivery' && ['delivery_assigned', 'at_hub'].includes(order.status)" class="rounded-xl bg-blue-50 p-3 text-blue-900">
         <Icone nom="depot" taille="petite" class="inline" /> À récupérer à l'entrepôt <strong>{{ order.pickup.hub_name }}</strong><span v-if="order.pickup.address"> · {{ order.pickup.address }}</span>
       </p>
       <ul v-if="order.items?.length" class="text-slate-700 space-y-0.5">
         <li v-for="item in order.items" :key="item.id"><Icone nom="course" taille="petite" class="inline" /> <strong>{{ item.quantity }} ×</strong> {{ item.label }}</li>
       </ul>
-      <p v-else class="text-slate-700"><Icone nom="course" taille="petite" class="inline" /> {{ order.package.description || 'Colis' }}<strong v-if="order.package.shipment_quantity > 1 || order.package.pli_kind" class="ml-1 rounded-full bg-amber-100 px-2 text-amber-900">{{ shipmentLabel(order.package) }}</strong></p>
+      <p v-else class="text-slate-700"><Icone nom="course" taille="petite" class="inline" /> {{ order.package.description || 'Colis' }}<strong v-if="severalShipments(order.package) || order.package.pli_kind" class="ml-1 rounded-full bg-amber-100 px-2 text-amber-900">{{ shipmentLabel(order.package) }}</strong></p>
       <div class="flex flex-wrap gap-2">
+        <span v-if="order.package.requires_discharge" class="inline-flex items-center gap-1 rounded-full bg-indigo-100 text-indigo-800 text-sm font-semibold px-3 py-1"><Icone nom="decharge" taille="petite" />Décharge</span>
         <span v-if="order.package.is_fragile" class="inline-flex items-center gap-1 rounded-full bg-red-100 text-red-700 text-sm font-semibold px-3 py-1"><Icone nom="fragile" taille="petite" />Fragile</span>
         <span v-if="order.package.is_express" class="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 text-sm font-semibold px-3 py-1"><Icone nom="rapide" taille="petite" />Express</span>
         <span v-if="order.attempts_count" class="rounded-full bg-slate-100 text-slate-700 text-sm px-3 py-1">Tentative {{ order.attempts_count + 1 }} / {{ order.max_attempts }}</span>
       </div>
+      <!-- Décharge : prise chez le client au ramassage, signée par le destinataire, photographiée, rapportée au client -->
+      <div v-if="order.package.requires_discharge && mission.type !== 'return'" class="flex gap-3 rounded-xl border-2 border-indigo-700 bg-indigo-50 p-3 text-indigo-950">
+        <Icone nom="decharge" taille="grande" class="text-indigo-800" />
+        <div>
+          <p class="font-bold">{{ mission.type === 'pickup' ? 'Prenez la décharge auprès du client' : 'Décharge à faire signer et à rapporter' }}</p>
+          <p class="text-sm">{{ mission.type === 'pickup' ? 'Le client vous remet une décharge avec l\'envoi : le destinataire la signera à la livraison.' : 'Faites signer la décharge par la personne qui reçoit, puis photographiez-la : la livraison ne peut pas être validée sans cette photo. Gardez la décharge signée : elle est rendue au client.' }}</p>
+          <p v-if="order.package.discharge_note" class="mt-1 text-sm"><strong>Précision :</strong> {{ order.package.discharge_note }}</p>
+        </div>
+      </div>
       <p v-if="order.package.merchant_note" class="rounded-xl bg-amber-50 p-3 text-amber-900"><Icone nom="note" taille="petite" class="inline" /> {{ order.package.merchant_note }}</p>
       <!-- Étiquette pas encore imprimée par le client : à vérifier au ramassage -->
       <p v-if="mission.type === 'pickup' && order.label && !order.label.printed_at" class="rounded-xl bg-slate-100 p-3 text-slate-700"><Icone nom="etiquette" taille="petite" class="inline" /> Étiquette pas encore imprimée : vérifiez que le colis est bien identifié, sinon l'agence l'imprimera au dépôt.</p>
-      <p class="font-mono text-xs text-slate-400">{{ order.tracking_code }}<span v-if="mission.type === 'pickup'"> · {{ order.merchant?.business_name }}</span></p>
+      <p class="text-[13px] font-medium tabular-nums text-slate-600">{{ order.tracking_code }}<span v-if="mission.type === 'pickup'"> · {{ order.merchant?.business_name }}</span></p>
     </section>
 
     <!-- Frais déclarés -->
@@ -115,12 +117,12 @@
           <button v-if="canScanLabel" type="button" :class="['m-btn-secondary', pickupCheck ? 'text-emerald-700' : '']" @click="openLabelScan">
             <Icone :nom="pickupCheck ? 'valider' : 'scanner'" />{{ pickupCheck ? (pickupCheck === 'scan' ? 'Étiquette scannée' : 'Code du colis vérifié') : 'Scanner l\'étiquette' }}
           </button>
-          <button v-if="primary" :class="[primary.class, 'text-lg py-5']" :disabled="busy" @click="primary.action()"><Icone :nom="primary.icon" />{{ primary.label }}</button>
+          <button v-if="primary" :class="[primary.class, 'text-lg py-5']" :disabled="busy" @click="primary.action()"><Icone :nom="primary.icon" taille="grande" />{{ primary.label }}</button>
           <div class="grid grid-cols-3 gap-2">
             <!-- Note : un choix de la liste (consigne, report, échec, refus) ou une note libre -->
-            <button class="m-btn-secondary py-3 px-1 text-sm" @click="openIncident"><Icone nom="note" taille="petite" />Note</button>
-            <button class="m-btn-secondary py-3 px-1 text-sm" @click="openExpense"><Icone nom="frais" taille="petite" />Frais</button>
-            <PhotoCapture class="m-btn-secondary py-3 px-1 text-sm" @captured="uploadPhoto"><Icone nom="photo" taille="petite" />Photo</PhotoCapture>
+            <button class="m-btn-secondary flex-col gap-0.5 py-2.5 px-1 text-[13px]" @click="openIncident"><Icone nom="note" />Note</button>
+            <button class="m-btn-secondary flex-col gap-0.5 py-2.5 px-1 text-[13px]" @click="openExpense"><Icone nom="frais" />Frais</button>
+            <PhotoCapture class="m-btn-secondary flex-col gap-0.5 py-2.5 px-1 text-[13px]" @captured="uploadPhoto"><Icone nom="photo" />Photo</PhotoCapture>
           </div>
           <!-- Mission confiée d'office, pas encore commencée : le livreur peut la rendre -->
           <button v-if="mission.can_report_impediment" class="w-full text-center text-sm text-slate-600 underline py-1" @click="sheet = 'refuse'">
@@ -175,7 +177,7 @@
           </div>
           <button v-else type="button" class="text-sm font-medium text-[var(--app-color)]" @click="delivery.signature = ''">+ Faire signer</button>
           <PhotoCapture :class="['m-btn-secondary', order.proof?.proof_photo && !photoTaken ? 'ring-2 ring-amber-400' : '']" scan="delivery_proof" @captured="uploadPhoto">
-            <Icone :nom="photoTaken ? 'valider' : 'photo'" />{{ photoTaken ? 'Photo envoyée (en reprendre une)' : `${order.proof?.receipt_label ? 'Photographier l\'accusé signé et tamponné' : 'Photographier la décharge'}${order.proof?.proof_photo ? ' *' : ''}` }}
+            <Icone :nom="photoTaken ? 'valider' : 'photo'" />{{ photoTaken ? 'Photo envoyée (en reprendre une)' : `${order.proof?.discharge ? 'Photographier la décharge signée' : order.proof?.receipt_label ? 'Photographier l\'accusé signé et tamponné' : 'Photographier la décharge'}${order.proof?.proof_photo ? ' *' : ''}` }}
           </PhotoCapture>
         </template>
         <div v-else-if="!shipping || order.amounts.cod_amount > 0">
@@ -314,6 +316,7 @@ import BottomSheet from '../../components/mobile/BottomSheet.vue'
 import ChoiceChips from '../../components/mobile/ChoiceChips.vue'
 import ReasonPicker from '../../components/mobile/ReasonPicker.vue'
 import { reasonsFor, reasonValidates } from '../../utils/reasons'
+import ContactActions from '../../components/courier/ContactActions.vue'
 import HandoverFields from '../../components/courier/HandoverFields.vue'
 import { asksHandover, blankHandover, handoverPayload } from '../../utils/handover'
 import SignaturePad from '../../components/mobile/SignaturePad.vue'
@@ -326,7 +329,7 @@ import { photoQueue, sendOrderPhoto, syncPhotoQueue } from '../../composables/us
 import PhotoCapture from '../../components/mobile/PhotoCapture.vue'
 import QrScanner from '../../components/mobile/QrScanner.vue'
 import { pwa } from '../../composables/usePwa'
-import { date, DELIVERY_PAYMENT_METHODS, hour, mapsLink, money, PAYMENT_METHODS, shipmentLabel, telLink, today, whatsappLink } from '../../utils/format'
+import { date, DELIVERY_PAYMENT_METHODS, hour, mapsLink, money, PAYMENT_METHODS, severalShipments, shipmentLabel, telLink, today } from '../../utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -351,7 +354,7 @@ const shipping = computed(() => order.value?.is_shipping && mission.value?.type 
 const billed = computed(() => !!order.value?.billed_monthly)
 const proofList = computed(() => {
   const p = order.value?.proof || {}
-  return [p.proof_name && 'nom de la personne', p.proof_signature && 'signature', p.proof_photo && (p.receipt_label ? 'photo de l\'accusé signé et tamponné' : 'photo de la décharge')].filter(Boolean).join(', ')
+  return [p.proof_name && 'nom de la personne', p.proof_signature && 'signature', p.proof_photo && (p.discharge ? 'photo de la décharge signée' : p.receipt_label ? 'photo de l\'accusé signé et tamponné' : 'photo de la décharge')].filter(Boolean).join(', ')
 })
 const photoTaken = ref(false)
 const CARRIERS_KEY = 'recent_carriers'
@@ -447,11 +450,12 @@ const primary = computed(() => {
   if (t === 'delivery' && s === 'out_for_delivery') return { icon: 'valider', label: shipping.value ? 'Colis expédié' : 'Colis livré', class: 'm-btn bg-action text-white', action: openDelivered }
   if (t === 'return' && s === 'return_assigned') return { icon: 'retourner', label: 'Je rapporte le colis', class: 'm-btn-primary', action: () => move('returning') }
   // Remise confirmée par le client (réglage de l'entreprise) : QR code à lui faire scanner
-  if (t === 'return' && ['return_assigned', 'returning'].includes(s) && auth.user?.company?.return_confirmation && order.value.merchant?.id && !order.value.return_slip_id) {
+  // (colis sur un bon de retour compris : une seule remise pour tous les colis du client)
+  if (t === 'return' && ['return_assigned', 'returning'].includes(s) && auth.user?.company?.return_confirmation && order.value.merchant?.id) {
     return { icon: 'valider', label: 'Remettre au client', class: 'm-btn bg-action text-white', action: () => router.push(`/livreur/remise/${order.value.merchant.id}`) }
   }
-  // Colis sur un bon de retour : remise signée depuis l'écran du bon
-  if (t === 'return' && ['return_assigned', 'returning'].includes(s) && auth.user?.company?.return_confirmation && order.value.return_slip_id) {
+  // Sans confirmation demandée : colis d'un bon de retour remis avec la signature, depuis l'écran du bon
+  if (t === 'return' && ['return_assigned', 'returning'].includes(s) && order.value.return_slip_id) {
     return { icon: 'valider', label: 'Remettre au client (bon de retour)', class: 'm-btn bg-action text-white', action: () => router.push(`/livreur/retours/${order.value.return_slip_id}`) }
   }
   if (t === 'return' && ['return_assigned', 'returning'].includes(s)) return { icon: 'valider', label: 'Colis rendu au client', class: 'm-btn bg-action text-white', action: () => move('returned') }
@@ -599,7 +603,7 @@ async function confirmDelivered() {
       const p = order.value.proof || {}
       if (p.proof_name && !delivery.received_by_name.trim()) throw new Error('Indiquez le nom de la personne qui a reçu la course.')
       if (p.proof_signature && !delivery.signature) throw new Error('Faites signer la personne qui reçoit la course.')
-      if (p.proof_photo && !photoTaken.value) throw new Error(p.receipt_label ? 'Prenez une photo de l\'accusé de réception signé et tamponné avant de valider.' : 'Prenez une photo de la décharge avant de valider.')
+      if (p.proof_photo && !photoTaken.value) throw new Error(p.discharge ? 'Prenez une photo de la décharge signée avant de valider.' : p.receipt_label ? 'Prenez une photo de l\'accusé de réception signé et tamponné avant de valider.' : 'Prenez une photo de la décharge avant de valider.')
       if (asksRole.value && order.value.department_proof.received_role === 'required' && !delivery.received_by_role.trim()) throw new Error('Indiquez la fonction de la personne qui a reçu la course.')
       if (delivery.received_by_name.trim()) extra.received_by_name = delivery.received_by_name.trim()
       if (delivery.received_by_role?.trim()) extra.received_by_role = delivery.received_by_role.trim()

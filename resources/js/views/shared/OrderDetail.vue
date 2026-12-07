@@ -12,6 +12,8 @@
       <span v-if="order.return_requested && !['returned', 'return_assigned', 'returning'].includes(order.status)" class="text-xs rounded-full bg-rose-100 text-rose-700 px-2 py-0.5">{{ order.return_cause_label || 'Retour à organiser' }}</span>
       <!-- Demande d'un agent du client : elle attend l'accord de son chef de service -->
       <span v-if="order.approval?.awaiting" class="text-xs rounded-full bg-amber-100 text-amber-800 px-2 py-0.5" title="Ni validable ni assignable avant l'accord du client"><Icone nom="main" taille="petite" class="inline align-[-0.15em]" /> Attend le chef de service du client</span>
+      <!-- Gardée aujourd'hui malgré l'heure limite (administrateur, dispatch) -->
+      <span v-if="order.after_cutoff" class="text-xs rounded-full bg-amber-100 text-amber-800 px-2 py-0.5" title="Prévue aujourd'hui malgré l'heure limite ou la journée fermée"><Icone nom="heure" taille="petite" class="inline align-[-0.15em]" /> Après l'heure limite</span>
       <span v-if="order.follow_up" :class="['text-xs rounded-full px-2 py-0.5', order.follow_up.holds ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700']"><Icone :nom="order.follow_up.holds ? 'pause' : 'epingle'" taille="petite" class="inline align-[-0.15em]" /> {{ order.follow_up.label }}</span>
       <RouterLink v-if="order.renewed_from" :to="`/admin/courses/${order.renewed_from.id}`" class="text-xs rounded-full bg-blue-50 text-blue-700 px-2 py-0.5"><Icone nom="repeter" taille="petite" class="inline align-[-0.15em]" /> Reconduite de {{ order.renewed_from.tracking_code }}</RouterLink>
       <div class="ml-auto flex gap-2">
@@ -131,6 +133,11 @@
             <Icone nom="contrat" taille="petite" class="inline align-[-0.15em]" /> {{ shipmentLabel(order.package) }}<template v-if="order.package.delivery_delay"> en {{ order.package.delivery_delay.replace('h', ' h') }}</template> ·
             {{ order.billing.label }} : sur la facture du mois du client.
             <span v-if="order.package.declared_value" class="block"><Icone nom="argent" taille="petite" class="inline align-[-0.15em]" /> Valeur déclarée : <strong>{{ money(order.package.declared_value) }}</strong></span>
+            <!-- Distribution : chèques, plis et colis remis ensemble, une course par type -->
+            <span v-if="group.length > 1" class="block">
+              <Icone nom="course" taille="petite" class="inline align-[-0.15em]" /> Remis ensemble :
+              <template v-for="(g, i) in group" :key="g.id"><template v-if="i">, </template><strong v-if="g.id === order.id">{{ shipmentLabel(g) }} (cette course)</strong><RouterLink v-else :to="`${auth.homeRoute}/courses/${g.id}`" class="underline">{{ shipmentLabel(g) }} · {{ g.tracking_code }} · {{ g.status_label }}</RouterLink></template>
+            </span>
           </div>
           <div v-if="order.is_shipping" class="sm:col-span-4 rounded bg-indigo-50 text-indigo-900 p-2">
             <Icone nom="expedition" taille="petite" class="inline align-[-0.15em]" /> <strong>Expédition</strong> ·
@@ -148,6 +155,12 @@
             <p class="text-slate-600">Colis</p>
             <p>{{ order.package.description || '—' }}<span v-if="order.package.is_express"> · Express</span><span v-if="order.package.is_fragile"> · Fragile</span><span v-if="order.package.weight_kg"> · {{ order.package.weight_kg }} kg</span></p>
             <p v-if="order.package.merchant_note" class="text-slate-600">Instruction : {{ order.package.merchant_note }}</p>
+          </div>
+          <!-- Décharge : signée par le destinataire, photographiée par le livreur, puis rendue au client -->
+          <div v-if="order.package.requires_discharge" class="sm:col-span-2 rounded-lg bg-indigo-50 p-3 text-indigo-950">
+            <p class="flex items-center gap-1.5 font-semibold"><Icone nom="decharge" taille="petite" />Décharge</p>
+            <p v-if="order.package.discharge_note">Précision : {{ order.package.discharge_note }}</p>
+            <p>{{ dischargeState }}</p>
           </div>
           <div><p class="text-slate-600">Tentatives</p><p>{{ order.attempts_count }} / {{ order.max_attempts }}</p></div>
           <div v-if="order.merchant"><p class="text-slate-600">Client</p><p>{{ order.merchant.business_name }}</p></div>
@@ -328,6 +341,7 @@ const auth = useAuthStore()
 const toasts = useToastStore()
 
 const order = ref(null)
+const group = ref([])
 const error = ref('')
 const supplementOpen = ref(false)
 const proofLabel = computed(() => {
@@ -367,6 +381,15 @@ const isStaff = computed(() => !isMerchant.value)
 const isDispatcher = computed(() => auth.can('orders.dispatch'))
 const canManageExpenses = computed(() => auth.can('orders.dispatch') || auth.can('finance.manage'))
 const isFinal = computed(() => FINAL.includes(order.value?.status))
+// Décharge : où elle en est (à signer, signée chez le livreur, sur un bon, rendue au client)
+const dischargeState = computed(() => {
+  const p = order.value?.package
+  if (!p?.requires_discharge) return ''
+  if (p.discharge_returned_at) return `Décharge signée ${isStaff.value ? 'rendue au client' : 'rendue'} le ${dateTime(p.discharge_returned_at)}.`
+  if (order.value.status !== 'delivered') return 'À faire signer par le destinataire : le livreur la photographie pour valider la livraison.'
+  if (p.discharge_slip_id) return 'Signée et photographiée ; sur un bon de remise, en route vers le client.'
+  return isStaff.value ? 'Signée et photographiée ; à rendre au client (Retours clients › Décharges à rendre).' : 'Signée et photographiée ; elle vous sera rapportée.'
+})
 const canFollowUp = computed(() => isStaff.value && !isFinal.value && auth.can(['orders.dispatch', 'orders.create']))
 const canRenew = computed(() => auth.can('orders.create') && ['returned', 'cancelled', 'delivery_failed'].includes(order.value?.status))
 const canEditDelivery = computed(() => !isFinal.value && order.value?.status !== 'out_for_delivery' && (isMerchant.value || isDispatcher.value))
@@ -397,6 +420,7 @@ async function load() {
   try {
     const { data } = await http.get(`/orders/${route.params.id}`)
     order.value = data.data
+    group.value = data.group || []
     if (isDispatcher.value) courierMessages.value = (await http.get(`/orders/${route.params.id}/courier-messages`)).data.data
   } catch (e) {
     error.value = apiErrorMessage(e)

@@ -288,7 +288,8 @@ const quick = computed(() => {
   return [
     { to: '/marchand/courses/nouvelle', color: 'colis', label: 'Nouvelle course' },
     { to: '/marchand/courses/import', color: 'excel', label: 'Plusieurs courses' },
-    { to: '/marchand/courses/nouvelle?coller=1', color: 'coller', label: 'Coller WhatsApp' },
+    // Message WhatsApp collé : e-commerce seulement
+    ...(space.hasEcommerce ? [{ to: '/marchand/courses/nouvelle?activite=ecommerce&coller=1', color: 'coller', label: 'Coller WhatsApp' }] : []),
     ...(auth.user?.merchant?.label_settings?.client_print !== 'no' ? [{ to: '/marchand/courses?etiquettes=1', color: 'etiquette', label: 'Étiquettes' }] : []),
     ...(moneyAction.value ? [moneyAction.value] : []),
   ]
