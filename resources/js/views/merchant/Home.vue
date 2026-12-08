@@ -215,7 +215,10 @@
 
     <!-- Détail d'une tuile -->
     <BottomSheet :open="!!sheet" :title="sheetTitle" @close="sheet = null">
-      <ForfaitCard v-if="sheet?.type === 'plan'" :plan="sheet.plan" />
+      <template v-if="sheet?.type === 'plan'">
+        <ForfaitCard :plan="sheet.plan" />
+        <ContractPapers v-if="auth.can('finance.view')" :id="sheet.plan.id" type="billing_plan" client class="m-card mt-3 p-4" />
+      </template>
       <div v-else-if="sheet?.type === 'lot'" class="m-card p-4 space-y-2">
         <div class="flex justify-between text-sm">
           <span><strong class="text-lg">{{ sheet.lot.delivered }}</strong> livré(s) sur {{ sheet.lot.lot_quantity }}</span>
@@ -227,6 +230,7 @@
         <p v-if="sheet.lot.lot_due_on" class="text-sm text-slate-600">À distribuer avant le {{ date(sheet.lot.lot_due_on) }}</p>
         <p v-if="sheet.lot.over" class="text-sm text-slate-600">{{ sheet.lot.over }} colis en plus du lot, facturés à l'unité.</p>
         <p v-if="sheet.lot.done" class="text-sm font-medium text-emerald-700">Lot entièrement distribué</p>
+        <ContractPapers v-if="auth.can('finance.view')" :id="sheet.lot.id" type="billing_plan" client class="border-t pt-3" />
       </div>
       <MadCouriers v-else-if="sheet?.type === 'couriers'" :couriers="couriers" />
     </BottomSheet>
@@ -252,6 +256,7 @@ import PushInvite from '../../components/mobile/PushInvite.vue'
 import ReturnHandoverBanner from '../../components/merchant/ReturnHandoverBanner.vue'
 import PeriodPicker from '../../components/mobile/PeriodPicker.vue'
 import ActivitySwitch from '../../components/client/ActivitySwitch.vue'
+import ContractPapers from '../../components/contracts/ContractPapers.vue'
 import ForfaitCard from '../../components/client/ForfaitCard.vue'
 import MadCouriers from '../../components/client/MadCouriers.vue'
 import { useClientSpaceStore } from '../../stores/clientSpace'
