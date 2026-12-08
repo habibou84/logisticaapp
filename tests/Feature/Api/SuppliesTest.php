@@ -185,4 +185,88 @@ class SuppliesTest extends TestCase
         $this->getJson('/api/v1/supplies')->assertOk()->assertJsonCount(0, 'data');
         $this->move($item, ['type' => 'receipt', 'quantity' => 1])->assertNotFound();
     }
+
+    public function test_handover_moves_the_item_to_the_person_and_return_brings_it_back(): void
+    {
+        $item = $this->item(['name' => 'Casque intégral', 'category' => 'equipment', 'unit' => 'pièce', 'unit_cost' => 9000, 'quantity' => 5]);
+        $courier = $this->courierA->user;
+
+        $this->postJson("/api/v1/supplies/{$item->id}/handover", ['user_id' => $courier->id, 'quantity' => 6])
+            ->assertStatus(422)->assertJsonValidationErrors('quantity');
+        $this->postJson("/api/v1/supplies/{$item->id}/handover", ['user_id' => $courier->id, 'quantity' => 2, 'note' => 'Embauche'])
+            ->assertCreated()->assertJsonPath('data.quantity', 3)->assertJsonPath('data.held', 2);
+
+        $this->getJson('/api/v1/supplies/holders')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.user_id', $courier->id)
+            ->assertJsonPath('data.0.role_label', 'Livreur')
+            ->assertJsonPath('data.0.lines.0.name', 'Casque intégral')
+            ->assertJsonPath('data.0.lines.0.quantity', 2)
+            ->assertJsonPath('data.0.value', 18000);
+        $this->assertContains($courier->id, array_column($this->getJson('/api/v1/supplies/holders')->json('people'), 'id'));
+        $this->getJson('/api/v1/supplies')->assertJsonPath('summary.value', 27000)->assertJsonPath('summary.held_value', 18000);
+
+        // Le journal garde les deux côtés : sortie du magasin, entrée dans la dotation
+        $moves = $this->getJson("/api/v1/supplies/movements?item={$item->id}&type=handover")->assertOk()->json('data');
+        $this->assertSame([[2, $courier->name, 'Magasin'], [-2, 'Magasin', $courier->name]], array_map(fn ($m) => [$m['quantity_change'], $m['location'], $m['counterpart']], $moves));
+        $this->getJson("/api/v1/supplies/movements?user={$courier->id}")->assertOk()->assertJsonCount(1, 'data');
+
+        $this->postJson("/api/v1/supplies/{$item->id}/return", ['user_id' => $courier->id, 'quantity' => 3])
+            ->assertStatus(422)->assertJsonPath('message', "{$courier->name} n'a que 2 pièce(s) : Casque intégral.");
+        $this->postJson("/api/v1/supplies/{$item->id}/return", ['user_id' => $courier->id, 'quantity' => 1, 'note' => 'Fin de contrat'])
+            ->assertCreated()->assertJsonPath('data.quantity', 4)->assertJsonPath('data.held', 1);
+    }
+
+    public function test_loss_and_inventory_in_a_person_endowment(): void
+    {
+        $item = $this->item(['quantity' => 10]);
+        $mechanic = $this->userWithRole(Role::Mechanic, ['name' => 'Moussa Mécano']);
+        $this->postJson("/api/v1/supplies/{$item->id}/handover", ['user_id' => $mechanic->id, 'quantity' => 4])->assertCreated();
+
+        $this->move($item, ['type' => 'loss', 'quantity' => 1, 'note' => 'Perdue sur la route', 'user_id' => $mechanic->id])->assertCreated()
+            ->assertJsonPath('data.quantity', 6)->assertJsonPath('data.held', 3)->assertJsonPath('movement.location', 'Moussa Mécano');
+        $this->move($item, ['type' => 'adjustment', 'quantity' => 2, 'user_id' => $mechanic->id])->assertCreated()
+            ->assertJsonPath('data.held', 2)->assertJsonPath('movement.quantity_change', -1);
+
+        $this->assertSame(2, app(SupplyRoom::class)->heldBy($item, $mechanic));
+    }
+
+    public function test_nothing_is_handed_to_a_client_account_or_a_suspended_one(): void
+    {
+        $item = $this->item(['quantity' => 5]);
+
+        $this->postJson("/api/v1/supplies/{$item->id}/handover", ['user_id' => $this->merchantUser->id, 'quantity' => 1])->assertNotFound();
+
+        $this->courierA->user->update(['status' => 'suspended']);
+        $this->postJson("/api/v1/supplies/{$item->id}/handover", ['user_id' => $this->courierA->user->id, 'quantity' => 1])
+            ->assertStatus(422)->assertJsonValidationErrors('user_id');
+        $this->assertSame(5, SupplyLevel::where('supply_item_id', $item->id)->sum('quantity'));
+    }
+
+    public function test_handover_does_not_alert_twice_and_counts_against_the_store_threshold(): void
+    {
+        Notification::fake();
+        $item = $this->item(['quantity' => 4]);
+
+        $this->postJson("/api/v1/supplies/{$item->id}/handover", ['user_id' => $this->courierA->user->id, 'quantity' => 2])->assertCreated()
+            ->assertJsonPath('data.is_low', true);
+
+        Notification::assertSentToTimes($this->fleetManager, SupplyAlert::class, 1);
+    }
+
+    public function test_mechanic_sees_only_their_own_endowment(): void
+    {
+        $item = $this->item(['quantity' => 10]);
+        $moussa = $this->userWithRole(Role::Mechanic, ['name' => 'Moussa Mécano']);
+        $yao = $this->userWithRole(Role::Mechanic, ['name' => 'Yao Mécano']);
+        $this->postJson("/api/v1/supplies/{$item->id}/handover", ['user_id' => $moussa->id, 'quantity' => 4])->assertCreated();
+
+        Sanctum::actingAs($moussa);
+        $this->getJson('/api/v1/mechanic/supplies')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Plaquettes de frein')->assertJsonPath('data.0.quantity', 4)->assertJsonPath('data.0.unit_cost', 2000);
+        $this->getJson('/api/v1/supplies/holders')->assertForbidden();
+
+        Sanctum::actingAs($yao);
+        $this->getJson('/api/v1/mechanic/supplies')->assertOk()->assertJsonCount(0, 'data');
+    }
 }
