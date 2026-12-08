@@ -18,6 +18,7 @@
       <RouterLink v-if="order.renewed_from" :to="`/admin/courses/${order.renewed_from.id}`" class="text-xs rounded-full bg-blue-50 text-blue-700 px-2 py-0.5"><Icone nom="repeter" taille="petite" class="inline align-[-0.15em]" /> Reconduite de {{ order.renewed_from.tracking_code }}</RouterLink>
       <div class="ml-auto flex gap-2">
         <!-- Client sous contrat : prestation exceptionnelle sur la facture du mois -->
+        <button v-if="canEdit" type="button" class="btn-secondary" @click="editing = true"><Icone nom="modifier" />Modifier</button>
         <button v-if="canSupplement" type="button" class="btn-secondary" @click="supplementOpen = true"><Icone nom="ajouter" />Supplément</button>
         <RouterLink :to="`/etiquette/${order.id}`" target="_blank" class="btn-secondary" :title="order.label?.printed_at ? `Imprimée le ${dateTime(order.label.printed_at)} (${order.label.print_count} fois)` : 'Étiquette pas encore imprimée'">
           <Icone nom="imprimer" />Étiquette <span :class="order.label?.printed_at ? 'text-emerald-700' : 'text-amber-700'"><Icone v-if="order.label?.printed_at" nom="valider" taille="petite" /><template v-else>·</template></span>
@@ -71,7 +72,7 @@
               <span v-if="order.delivery.first_date && order.delivery.first_date !== order.delivery.scheduled_date" class="block text-xs text-slate-600">Prévue d'abord le {{ date(order.delivery.first_date) }}</span>
             </p>
             <p v-if="order.delivery_courier" class="pt-1">Livreur : <strong>{{ order.delivery_courier.name }}</strong></p>
-            <button v-if="canEditDelivery" class="text-blue-600 text-xs underline pt-1" @click="openEdit">Modifier la livraison</button>
+            <button v-if="canEdit" class="text-blue-600 text-xs underline pt-1" @click="editing = true">Modifier</button>
           </div>
         </div>
 
@@ -276,17 +277,7 @@
       <StatusChangeForm v-if="statusModal.open" :order="order" :choices="statusModal.choices" @done="statusDone" />
     </Modal>
 
-    <Modal :open="editModal" title="Modifier la livraison" @close="editModal = false">
-      <form class="space-y-3" @submit.prevent="saveEdit">
-        <div><label class="label">Téléphone</label><input v-model="edit.recipient_phone" class="input" required></div>
-        <div><label class="label">Second téléphone</label><input v-model="edit.recipient_phone2" class="input"></div>
-        <CommuneQuartier id="edit-lieu" v-model="edit.delivery_zone_id" :zones="zones" required stacked @added="(z) => zones.push(z)" />
-        <div><label class="label">Adresse</label><input v-model="edit.delivery_address" class="input"></div>
-        <div><label class="label">Repère</label><input v-model="edit.delivery_landmark" class="input"></div>
-        <p v-if="editError" class="field-error">{{ editError }}</p>
-        <button class="btn-primary w-full">Enregistrer</button>
-      </form>
-    </Modal>
+    <OrderEditPanel :order="editing ? order : null" @close="editing = false" @saved="editSaved" />
 
     <LostParcelDialog :open="losing" :order="order" :couriers="couriers" @close="losing = false" @declared="declaredLost" />
     <OrderDecision :open="deciding" :order="order" :couriers="couriers" @close="deciding = false" @decided="decided" />
@@ -299,7 +290,6 @@
 <script setup>
 import Icone from '../../components/ui/Icone.vue'
 import SearchSelect from '../../components/SearchSelect.vue'
-import CommuneQuartier from '../../components/CommuneQuartier.vue'
 import { madSuffix } from '../../utils/mad'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -324,6 +314,8 @@ import SupplementsModal from '../../components/SupplementsModal.vue'
 import OrderRatings from '../../components/OrderRatings.vue'
 import OrderFollowUp from '../../components/OrderFollowUp.vue'
 import OrderRenew from '../../components/OrderRenew.vue'
+import OrderEditPanel from '../../components/orders/OrderEditPanel.vue'
+import { canEditOrder } from '../../utils/orderEdit'
 import { ASSIGNABLE, ASSIGNMENT_LABELS, BEFORE_PICKUP, FINAL, TRANSITIONS, isWarehouseStep } from '../../utils/workflow'
 import { confirmDialog, promptDialog } from '../../composables/useDialog'
 
@@ -370,13 +362,10 @@ function decided() {
   toasts.success('Décision enregistrée.')
   load()
 }
-const zones = ref([])
 const assignment = reactive({ pickup: null, delivery: null, return: null })
 const note = reactive({ text: '', internal: false })
 const statusModal = reactive({ open: false, choices: [] })
-const editModal = ref(false)
-const edit = reactive({})
-const editError = ref('')
+const editing = ref(false)
 const courierMessages = ref([])
 
 const isMerchant = computed(() => !!auth.user?.merchant_id)
@@ -395,7 +384,7 @@ const dischargeState = computed(() => {
 })
 const canFollowUp = computed(() => isStaff.value && !isFinal.value && auth.can(['orders.dispatch', 'orders.create']))
 const canRenew = computed(() => auth.can('orders.create') && ['returned', 'cancelled', 'delivery_failed'].includes(order.value?.status))
-const canEditDelivery = computed(() => !isFinal.value && order.value?.status !== 'out_for_delivery' && (isMerchant.value || isDispatcher.value))
+const canEdit = computed(() => canEditOrder(order.value, auth))
 const assignableTypes = computed(() => Object.keys(ASSIGNABLE).filter((type) => {
   if (!ASSIGNABLE[type].includes(order.value.status)) return false
   // Commande d'entrepôt : ni ramassage ni retour au client ; livraison une fois préparée
@@ -531,29 +520,10 @@ async function requestReturn() {
   }
 }
 
-async function openEdit() {
-  if (!zones.value.length) zones.value = (await http.get('/zones')).data.data
-  Object.assign(edit, {
-    recipient_phone: order.value.recipient.phone,
-    recipient_phone2: order.value.recipient.phone2,
-    delivery_zone_id: order.value.delivery.zone_id,
-    delivery_address: order.value.delivery.address,
-    delivery_landmark: order.value.delivery.landmark,
-  })
-  editError.value = ''
-  editModal.value = true
-}
-
-async function saveEdit() {
-  try {
-    const payload = Object.fromEntries(Object.entries(edit).filter(([, v]) => v !== null && v !== ''))
-    const { data } = await http.patch(`/orders/${order.value.id}`, payload)
-    order.value = data.data
-    editModal.value = false
-    toasts.success('Course modifiée.')
-  } catch (e) {
-    editError.value = apiErrorMessage(e)
-  }
+function editSaved(updated) {
+  order.value = updated
+  editing.value = false
+  toasts.success('Course modifiée.')
 }
 
 async function loadCouriers() {

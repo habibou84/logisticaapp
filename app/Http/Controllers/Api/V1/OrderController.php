@@ -349,6 +349,25 @@ class OrderController extends Controller
         return OrderResource::make($this->loadDetail($order));
     }
 
+    /**
+     * Aperçu d'une modification : nouveau prix et nouveau montant à encaisser, sans rien enregistrer.
+     */
+    public function previewUpdate(UpdateOrderRequest $request, Order $order): JsonResponse
+    {
+        $before = ['total_fees' => $order->totalFees(), 'cod_amount' => (int) $order->cod_amount, 'billing_amount' => $order->billing_amount];
+        $after = $this->orders->previewUpdate($order, $request->validated());
+
+        return response()->json(['data' => [
+            'before' => $before,
+            'after' => [
+                'total_fees' => $after->totalFees(),
+                'cod_amount' => (int) $after->cod_amount,
+                'billing_amount' => $after->billing_amount,
+                'billing_label' => $after->billing_plan_id ? ($after->pricing_details['billing']['label'] ?? null) : null,
+            ],
+        ]]);
+    }
+
     public static function loadDetailRelations(Request $request): array
     {
         $user = $request->user();
