@@ -12,6 +12,7 @@ use App\Services\Labels\LabelSettings;
 use App\Services\Orders\ActivityOptions;
 use App\Services\Orders\AwaitingCourier;
 use App\Services\Orders\Cancellations;
+use App\Services\Orders\OrderService;
 use App\Services\Orders\Reschedules;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -199,6 +200,8 @@ class OrderResource extends JsonResource
                 'approved_by' => $this->approved_by ? $this->resource->loadMissing('approver')->approver?->name : null,
                 'can_decide' => $request->user() && $this->resource->awaitingApproval() && app(Departments::class)->canApprove($request->user(), $this->resource),
             ] : null,
+            // Modification : possible ou non (statut), et champs verrouillés avec leur raison (après le ramassage, entrepôt)
+            'edit' => $this->editability(),
             'decision_editable' => $this->decisionEditable(),
             'merchant_decision' => $this->whenLoaded('merchantDecision', fn () => $this->merchantDecisionSummary()),
             'return_requested' => $this->return_requested,
@@ -259,6 +262,16 @@ class OrderResource extends JsonResource
             'by' => $event->actor_name,
             'at' => $event->created_at,
         ] : null;
+    }
+
+    /**
+     * @return array{allowed: bool, reason: ?string, locked: object}
+     */
+    private function editability(): array
+    {
+        $edit = OrderService::editability($this->resource);
+
+        return [...$edit, 'locked' => (object) $edit['locked']];
     }
 
     private function courierSummary($courier): ?array

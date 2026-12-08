@@ -290,7 +290,10 @@
           <OrderStatusCell :order="o" :late="isLate(o)" :carried="isCarried(o)" :late-day="deliveryDay(o)" @decide="deciding = $event" />
           <CourierCell v-if="o.pickup_courier || o.delivery_courier || o.held_by || (isDispatch && o.awaiting_courier)" :order="o" :couriers="couriers" :can-dispatch="isDispatch" class="text-slate-700" @updated="replaceOrder" />
           <div v-if="o.internal_late || o.internal_risk" :class="['text-xs font-medium', o.internal_late ? 'text-red-600' : 'text-amber-700']"><Icone :nom="o.internal_late ? 'rappel' : 'alerte'" taille="petite" class="inline align-[-0.15em]" /> {{ o.internal_late ? 'Délai interne dépassé' : 'Risque de retard' }} ({{ dateTime(o.internal_due_at) }})</div>
-          <div class="text-xs text-slate-500">Livraison {{ date(o.delivery.scheduled_date || o.created_at) }} · créée {{ dateTime(o.created_at) }}</div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs text-slate-500">Livraison {{ date(o.delivery.scheduled_date || o.created_at) }} · créée {{ dateTime(o.created_at) }}</div>
+            <button v-if="canEditOrder(o, auth)" type="button" class="tap shrink-0 inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium" @click.stop="editing = o"><Icone nom="modifier" taille="petite" />Modifier</button>
+          </div>
         </article>
       </div>
 
@@ -319,7 +322,18 @@
               :class="['hover:bg-slate-50 cursor-pointer', highlighted === o.id ? 'bg-yellow-50' : o.awaiting_courier?.late ? 'bg-red-50/70' : '']"
               @click="open(o)"
             >
-              <td v-if="isStaff" class="p-2" @click.stop><input v-model="selected" type="checkbox" :value="o.id" :aria-label="`Sélectionner ${o.tracking_code}`"></td>
+              <!-- Case à cocher et, dessous, le crayon : toujours visibles, même quand le tableau dépasse de l'écran -->
+              <td v-if="isStaff" class="px-1 py-2" @click.stop>
+                <div class="flex flex-col items-center gap-1.5">
+                  <input v-model="selected" type="checkbox" :value="o.id" :aria-label="`Sélectionner ${o.tracking_code}`">
+                  <button
+                    v-if="canEditOrder(o, auth)" type="button" class="grid h-6 w-6 place-items-center rounded-full text-slate-600 hover:bg-slate-200"
+                    :aria-label="`Modifier la course ${o.tracking_code}`" title="Modifier la course" @click="editing = o"
+                  >
+                    <Icone nom="modifier" taille="petite" />
+                  </button>
+                </div>
+              </td>
               <td class="p-2 font-mono text-xs">
                 {{ o.tracking_code }}
                 <div v-if="o.internal_late || o.internal_risk" :class="['font-sans font-medium', o.internal_late ? 'text-red-600' : 'text-amber-700']" :title="`Délai interne : ${dateTime(o.internal_due_at)}`"><Icone :nom="o.internal_late ? 'rappel' : 'alerte'" taille="petite" class="inline align-[-0.15em]" /> {{ o.internal_late ? 'délai dépassé' : 'risque de retard' }}</div>
@@ -327,10 +341,15 @@
               </td>
               <td v-if="isStaff" class="p-2">{{ o.merchant?.business_name }}</td>
               <td class="p-2">
-                <div>{{ o.recipient.name || '—' }}</div>
-                <div class="text-xs text-slate-600">{{ o.recipient.phone }}</div>
+                <QuickEdit :order="o" kind="recipient" @saved="quickSaved" @more="editing = $event">
+                  <span class="block">{{ o.recipient.name || '—' }}</span>
+                  <span class="text-xs text-slate-600">{{ o.recipient.phone }}</span>
+                </QuickEdit>
               </td>
-              <td class="p-2 whitespace-nowrap">{{ o.pickup.zone_name }} → {{ o.delivery.zone_name }}</td>
+              <td class="p-2 whitespace-nowrap">
+                {{ o.pickup.zone_name }} →
+                <QuickEdit :order="o" kind="place" @saved="quickSaved" @more="editing = $event">{{ o.delivery.zone_name }}</QuickEdit>
+              </td>
               <td class="p-2">
                 <OrderStatusCell :order="o" :late="isLate(o)" :carried="isCarried(o)" :late-day="deliveryDay(o)" @decide="deciding = $event" />
               </td>
@@ -340,11 +359,13 @@
               <!-- Distribution, MAD : rien à encaisser, la course passe sur la facture du mois -->
               <td class="p-2 text-right whitespace-nowrap">
                 <span v-if="o.billed_monthly" class="text-xs text-indigo-700">Facturé au mois</span>
-                <template v-else>{{ money(o.amounts.cod_amount) }}</template>
+                <QuickEdit v-else :order="o" kind="amount" @saved="quickSaved" @more="editing = $event">{{ money(o.amounts.cod_amount) }}</QuickEdit>
               </td>
               <td class="p-2 text-xs whitespace-nowrap">
                 <!-- Jour de livraison : la date prévue, sinon le jour de création -->
-                <div class="font-medium text-slate-800">{{ date(o.delivery.scheduled_date || o.created_at) }}</div>
+                <QuickEdit :order="o" kind="date" @saved="quickSaved" @more="editing = $event">
+                  <span class="font-medium text-slate-800">{{ date(o.delivery.scheduled_date || o.created_at) }}<template v-if="o.delivery.time_slot"> · {{ o.delivery.time_slot }}h</template></span>
+                </QuickEdit>
                 <div class="text-slate-600">créée {{ dateTime(o.created_at) }}</div>
               </td>
             </tr>
@@ -355,6 +376,7 @@
     </template>
 
     <OrderDecision :open="!!deciding" :order="deciding" :couriers="couriers" @close="deciding = null" @decided="decided" />
+    <OrderEditPanel :order="editing" @close="editing = null" @saved="editSaved" />
   </div>
 </template>
 
@@ -370,6 +392,9 @@ import BottomSheet from '../../components/mobile/BottomSheet.vue'
 import Pagination from '../../components/Pagination.vue'
 import OrderDecision from '../../components/OrderDecision.vue'
 import CourierCell from '../../components/CourierCell.vue'
+import OrderEditPanel from '../../components/orders/OrderEditPanel.vue'
+import QuickEdit from '../../components/orders/QuickEdit.vue'
+import { canEditOrder } from '../../utils/orderEdit'
 import PickupGroupsPanel from '../../components/PickupGroupsPanel.vue'
 import DeliveryDayBar from '../../components/DeliveryDayBar.vue'
 import AutoAssignBanner from '../../components/AutoAssignBanner.vue'
@@ -692,6 +717,33 @@ function replaceOrder(order) {
   const i = orders.value.findIndex((x) => x.id === order.id)
   if (i >= 0) orders.value[i] = { ...orders.value[i], ...order }
   dispatchCounts.fetchCounts().catch(() => {})
+}
+
+// Modification d'une course sans quitter la liste : panneau complet, ou cellule modifiée d'un clic
+const editing = ref(null)
+function editSaved(order) {
+  editing.value = null
+  replaceOrder(order)
+  toasts.success(`Course ${order.tracking_code} modifiée.`)
+}
+// Modification rapide : « Annuler » remet les anciennes valeurs pendant quelques secondes
+function quickSaved(order, before) {
+  replaceOrder(order)
+  toasts.success(`Course ${order.tracking_code} modifiée.`, {
+    timeout: 8000,
+    action: {
+      label: 'Annuler',
+      run: async () => {
+        try {
+          const { data } = await http.patch(`/orders/${order.id}`, before)
+          replaceOrder(data.data)
+          toasts.push(`Modification de ${order.tracking_code} annulée.`)
+        } catch (e) {
+          toasts.error(apiErrorMessage(e))
+        }
+      },
+    },
+  })
 }
 
 // Suite à donner à un colis non livré

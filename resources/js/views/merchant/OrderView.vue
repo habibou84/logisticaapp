@@ -275,15 +275,8 @@
       </div>
     </BottomSheet>
 
-    <BottomSheet :open="sheet === 'edit'" title="Modifier la livraison" @close="sheet = null">
-      <div class="space-y-3">
-        <div><label class="m-label">Téléphone</label><input v-model="edit.recipient_phone" class="m-input" inputmode="tel"></div>
-        <div><label class="m-label">Autre numéro</label><input v-model="edit.recipient_phone2" class="m-input" inputmode="tel"></div>
-        <CommuneQuartier id="edit-lieu" v-model="edit.delivery_zone_id" :zones="zones" required mobile stacked />
-        <div><label class="m-label">Adresse</label><input v-model="edit.delivery_address" class="m-input"></div>
-        <div><label class="m-label">Repère</label><input v-model="edit.delivery_landmark" class="m-input"></div>
-        <button class="m-btn-primary" :disabled="busy" @click="doEdit">Enregistrer</button>
-      </div>
+    <BottomSheet :open="sheet === 'edit'" title="Modifier la course" @close="sheet = null">
+      <OrderEditForm :order="order" mobile @saved="editSaved" @cancel="sheet = null" />
     </BottomSheet>
   </div>
   <p v-else class="text-center text-slate-400 py-10">{{ error || 'Chargement…' }}</p>
@@ -291,7 +284,8 @@
 
 <script setup>
 import Icone from '../../components/ui/Icone.vue'
-import CommuneQuartier from '../../components/CommuneQuartier.vue'
+import OrderEditForm from '../../components/orders/OrderEditForm.vue'
+import { canEditOrder } from '../../utils/orderEdit'
 import CancelReasonPicker from '../../components/CancelReasonPicker.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -329,8 +323,6 @@ const error = ref('')
 const sheet = ref(null)
 const busy = ref(false)
 const noteText = ref('')
-const zones = ref([])
-const edit = reactive({})
 const reschedule = reactive({ delivery_scheduled_date: null, note: '' })
 // Jours de relivraison : mêmes règles que la nouvelle course (« Aujourd'hui » grisé si la journée est fermée)
 const { when, options: deliveryOptions, closed, closedReason, minDate, summary: dateSummary, isChosen: dateChosen, load: loadDeliveryDay, reset: resetDate } = useDeliveryDate(reschedule)
@@ -388,7 +380,7 @@ const net = computed(() => (collected.value ?? order.value.amounts.cod_amount) -
 const showNet = computed(() => order.value.status === 'delivered' || !isFinal.value)
 const trackingUrl = computed(() => `${siteOrigin()}/suivi/${order.value.tracking_code}`)
 const beforePickup = computed(() => BEFORE_PICKUP.includes(order.value?.status))
-const canEdit = computed(() => !isFinal.value && order.value?.status !== 'out_for_delivery')
+const canEdit = computed(() => canEditOrder(order.value, auth))
 
 // Décision prise par le client (report sans livreur reparti) : encore modifiable
 const canChangeDecision = computed(() => !!order.value.decision_editable)
@@ -477,16 +469,8 @@ const cancelCode = ref(null)
 const doCancel = () => run(() => http.post(`/orders/${order.value.id}/status`, { status: 'cancelled', cancel_reason_code: cancelCode.value, cancel_reason: noteText.value || undefined }), 'Course annulée.')
 const doNote = () => run(() => http.post(`/orders/${order.value.id}/notes`, { note: noteText.value }), 'Message envoyé.')
 
-async function openEdit(thenRedeliver = false) {
+function openEdit(thenRedeliver = false) {
   relivrer.value = thenRedeliver === true
-  if (!zones.value.length) zones.value = (await http.get('/zones')).data.data
-  Object.assign(edit, {
-    recipient_phone: order.value.recipient.phone,
-    recipient_phone2: order.value.recipient.phone2 || '',
-    delivery_zone_id: order.value.delivery.zone_id,
-    delivery_address: order.value.delivery.address || '',
-    delivery_landmark: order.value.delivery.landmark || '',
-  })
   sheet.value = 'edit'
 }
 
@@ -505,12 +489,10 @@ async function doRenew() {
   }
 }
 
-async function doEdit() {
-  if (!edit.delivery_zone_id) return toasts.error('Choisissez la commune puis le quartier de livraison.')
-  await run(
-    () => http.patch(`/orders/${order.value.id}`, Object.fromEntries(Object.entries(edit).filter(([, v]) => v !== ''))),
-    'Livraison modifiée.',
-  )
+function editSaved(updated) {
+  order.value = updated
+  sheet.value = null
+  toasts.success('Course modifiée.')
   // Adresse corrigée : reste à choisir le jour de la nouvelle livraison
   if (relivrer.value && order.value.needs_decision) openReschedule()
   relivrer.value = false

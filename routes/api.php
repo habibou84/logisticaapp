@@ -583,6 +583,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('orders/parse-message', [OrderDraftController::class, 'parse'])->middleware('throttle:30,1')->name('orders.parse-message');
         Route::get('orders/duplicates', [OrderDraftController::class, 'duplicates'])->name('orders.duplicates');
         Route::apiResource('orders', OrderController::class)->except('destroy');
+        Route::post('orders/{order}/edit-preview', [OrderController::class, 'previewUpdate'])->middleware('throttle:120,1')->name('orders.edit-preview');
         Route::post('orders/{order}/status', [OrderActionController::class, 'transition'])->name('orders.transition');
         Route::post('orders/{order}/assign', [OrderActionController::class, 'assign'])->name('orders.assign');
         Route::post('orders/{order}/unassign', [OrderActionController::class, 'unassign'])->name('orders.unassign');
