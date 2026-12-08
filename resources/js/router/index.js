@@ -210,6 +210,8 @@ const routes = [
       { path: 'messages', component: () => import('../views/admin/Inbox.vue'), meta: { permission: 'orders.dispatch' } },
       // Atelier : pannes confiées aux mécaniciens, achats sur place à accorder
       { path: 'atelier', component: () => import('../views/admin/Workshop.vue'), meta: { permission: ['repairs.manage', 'repairs.purchases'] } },
+      // Magasin : pièces, consommables, équipements (moyens généraux)
+      { path: 'magasin', component: () => import('../views/admin/Supplies.vue'), meta: { permission: 'supplies.manage' } },
     ],
   },
   // Application livreur (PWA mobile)

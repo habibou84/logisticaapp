@@ -27,6 +27,8 @@ enum Permission: string
     // Atelier : pannes et mécaniciens ; achats de pièces sur place (accord de l'administrateur)
     case RepairsManage = 'repairs.manage';
     case RepairsPurchases = 'repairs.purchases';
+    // Magasin : pièces, consommables, équipements des livreurs, téléphones (moyens généraux)
+    case SuppliesManage = 'supplies.manage';
 
     // Clients
     case MerchantsView = 'merchants.view';
@@ -80,6 +82,7 @@ enum Permission: string
             self::PayManage => 'Paie des livreurs',
             self::RepairsManage => 'Atelier (pannes et mécaniciens)',
             self::RepairsPurchases => 'Accorder les achats de pièces sur place',
+            self::SuppliesManage => 'Magasin (pièces et moyens généraux)',
             self::MerchantsView => 'Voir les clients',
             self::MerchantsManage => 'Gérer les clients',
             self::RatesManage => 'Contrats, formules et tarifs (distribution, intérieur)',
@@ -123,6 +126,7 @@ enum Permission: string
             self::PayManage => 'Plans de paie, simulateur, plan de chaque livreur.',
             self::RepairsManage => 'Pannes confiées aux mécaniciens : suivi, attribution à la main, interventions.',
             self::RepairsPurchases => 'Accepter ou refuser qu\'un mécanicien achète une pièce sur place (magasin fermé, pièce manquante).',
+            self::SuppliesManage => 'Articles du magasin (pièces, consommables, casques, sacs, téléphones) : entrées, sorties, inventaire, alertes de stock bas.',
             self::MerchantsView => 'Liste et fiche des clients.',
             self::MerchantsManage => 'Créer et modifier les clients, leurs comptes et leurs demandes d\'ouverture.',
             self::RatesManage => 'Contrats, forfaits, lots, suppléments, tarifs de la distribution et de l\'intérieur.',
@@ -153,7 +157,7 @@ enum Permission: string
         return match ($this) {
             self::OrdersView, self::OrdersCreate, self::OrdersDispatch, self::OrdersUpdateStatus, self::OrdersCancel, self::OrdersEditSensitive => 'orders',
             self::CouriersManage, self::PlanningManage, self::FleetManage, self::FieldEventsManage, self::RatingsManage, self::PayManage => 'couriers',
-            self::RepairsManage, self::RepairsPurchases => 'workshop',
+            self::RepairsManage, self::RepairsPurchases, self::SuppliesManage => 'workshop',
             self::MerchantsView, self::MerchantsManage, self::RatesManage, self::DepartmentsManage, self::DestinationsManage,
             self::StockManage, self::IntegrationsManage => 'merchants',
             self::FinanceView, self::FinanceManage, self::InvoicesView, self::InvoicesManage, self::InvoicesVoid, self::RevenueView, self::DirectionView, self::DirectionAsk, self::FixedCostsManage => 'money',
@@ -167,7 +171,7 @@ enum Permission: string
         return [
             'orders' => 'Courses',
             'couriers' => 'Livreurs',
-            'workshop' => 'Atelier',
+            'workshop' => 'Atelier et magasin',
             'merchants' => 'Clients',
             'money' => 'Argent',
             'settings' => 'Réglages et équipe',

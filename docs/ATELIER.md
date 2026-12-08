@@ -6,7 +6,8 @@ Les pannes signalées par les livreurs sont confiées à un mécanicien, qui les
 ## Rôles
 - **Mécanicien** : application `/mecanicien` seulement. Compte créé dans Utilisateurs (rôle « Mécanicien »),
   connexion par téléphone et mot de passe ou lien d'invitation, comme un livreur.
-- **Responsable du parc** : véhicules, événements terrain et atelier (droit « Atelier (pannes et mécaniciens) »).
+- **Responsable du parc** : véhicules, événements terrain, atelier (droit « Atelier (pannes et mécaniciens) ») et
+  magasin (droit « Magasin (pièces et moyens généraux) »).
   Le dispatcher a aussi l'atelier.
 - **Administrateur** : en plus, accorde ou refuse les achats de pièces sur place (droit « Accorder les achats de
   pièces sur place », qu'on peut donner à un rôle sur mesure).
@@ -46,4 +47,6 @@ du jour : réponse (reçue → acceptée), arrivée (acceptée → sur place), i
 - `RepairDispatcher` (attribution, relances), `Repairs` (étapes, achats, clôture) ; commande `repairs:dispatch`
   chaque minute (propositions expirées, pannes sans mécanicien).
 - API : `/api/v1/mechanic/*` (rôle mécanicien), `/api/v1/repairs*` et `/api/v1/repair-purchases*` (équipe).
-- Lots suivants : magasin de pièces (moyens généraux), heures supplémentaires, évaluation et primes, retenues livreur.
+- Magasin de pièces et moyens généraux : voir `docs/MAGASIN.md` (les pièces de la clôture seront prises dans la
+  dotation du mécanicien au lot suivant).
+- Lots suivants : heures supplémentaires, évaluation et primes, retenues livreur.

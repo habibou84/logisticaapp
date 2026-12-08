@@ -96,6 +96,7 @@ use App\Http\Controllers\Api\V1\StatisticsController;
 use App\Http\Controllers\Api\V1\StatsIntegrationController;
 use App\Http\Controllers\Api\V1\StockMovementController;
 use App\Http\Controllers\Api\V1\StorageContractController;
+use App\Http\Controllers\Api\V1\SupplyController;
 use App\Http\Controllers\Api\V1\TrackingController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VehicleController;
@@ -408,6 +409,16 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::middleware('can:repairs.purchases')->prefix('repair-purchases')->name('repair-purchases.')->controller(RepairController::class)->group(function () {
             Route::get('/', 'purchases')->name('index');
             Route::post('{purchase}/decide', 'decidePurchase')->name('decide');
+        });
+
+        // Magasin : pièces, consommables, équipements (moyens généraux)
+        Route::middleware('can:supplies.manage')->prefix('supplies')->name('supplies.')->controller(SupplyController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('movements', 'movements')->name('movements');
+            Route::get('movements/{supplyMovement}/receipt', 'receipt')->name('movements.receipt');
+            Route::patch('{supplyItem}', 'update')->name('update');
+            Route::post('{supplyItem}/movements', 'move')->name('move');
         });
 
         // Bons de retour groupés par marchand (droits vérifiés dans le contrôleur)
