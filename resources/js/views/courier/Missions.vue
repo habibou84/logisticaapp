@@ -139,7 +139,21 @@
                 <p class="truncate font-semibold">{{ c.title }}</p>
                 <span v-if="c.cod" class="whitespace-nowrap font-bold tabular-nums">{{ money(c.cod) }}</span>
               </div>
-              <p class="flex items-center gap-1 truncate text-sm text-slate-600"><Icone nom="adresse" taille="petite" /><span class="truncate">{{ c.place }}</span></p>
+              <!-- Numéro de course et client (la boutique) : pour retrouver le colis et en parler à l'agence -->
+              <p v-if="c.parcels.length === 1" class="mt-0.5 flex items-center gap-2 text-sm">
+                <span class="whitespace-nowrap rounded-md bg-slate-100 px-2 py-px font-semibold tabular-nums text-slate-900">{{ c.parcels[0].number }}</span>
+                <span v-if="c.parcels[0].text" class="truncate text-slate-600">{{ c.parcels[0].text }}</span>
+              </p>
+              <p v-if="c.client" class="mt-0.5 flex items-center gap-1 truncate text-sm text-slate-600"><Icone nom="marchand" taille="petite" /><span class="truncate">{{ c.client }}</span></p>
+              <p class="mt-0.5 flex items-center gap-1 truncate text-sm text-slate-600"><Icone nom="adresse" taille="petite" /><span class="truncate">{{ c.place }}</span></p>
+              <!-- Plusieurs colis sur la carte : trois numéros au plus, le reste en compte -->
+              <div v-if="c.parcels.length > 1" class="mt-2 space-y-1.5 border-t border-slate-200 pt-2">
+                <p v-for="p in c.parcels.slice(0, 3)" :key="p.number" class="flex items-center gap-2 text-sm">
+                  <span class="whitespace-nowrap rounded-md bg-slate-100 px-2 py-px font-semibold tabular-nums text-slate-900">{{ p.number }}</span>
+                  <span v-if="p.text" class="truncate text-slate-600">{{ p.text }}</span>
+                </p>
+                <p v-if="c.parcels.length > 3" class="text-sm font-medium text-slate-600">+ {{ c.parcels.length - 3 }} autre{{ c.parcels.length > 4 ? 's' : '' }}</p>
+              </div>
               <p v-if="c.note" class="mt-0.5 text-sm font-semibold text-slate-700">{{ c.note }}</p>
               <div class="mt-2 flex flex-wrap items-center gap-1.5">
                 <span v-if="c.toAccept" class="rounded-full bg-amber-50 px-2 py-0.5 text-[13px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200">{{ c.missions.length > 1 ? `${c.toAccept} à accepter` : 'Nouvelle · à accepter' }}</span>
@@ -372,6 +386,17 @@ const placeOf = (m) => { const p = missionPlace(m); return [p.zone, p.address].f
 const ICON = { pickup: 'ramasser', delivery: 'livrer', return: 'retourner' }
 const TONE = { pickup: 'neutre', delivery: 'info', return: 'attention' }
 
+// Numéro de course de chaque colis d'une carte ; à côté, le destinataire (ramassage, retour : le titre est déjà
+// le client) ou la référence de commande du client (livraison)
+const parcelsOf = (ms, type) => ms.filter((m) => m.order?.tracking_code).map((m) => ({
+  number: m.order.tracking_code,
+  text: type === 'delivery'
+    ? (m.order.merchant_reference ? `Cmd. ${m.order.merchant_reference}` : '')
+    : (m.order.recipient?.name || ''),
+}))
+// Livraison : le titre est le destinataire, le client (boutique, client MAD ou distribution) vient dessous
+const clientOf = (m, type) => (type === 'delivery' ? m.order?.merchant?.business_name || '' : '')
+
 // Liste de la tuile et du sous-onglet choisis
 const cards = computed(() => {
   const type = tab.value
@@ -383,6 +408,8 @@ const cards = computed(() => {
       icon: failed ? 'echec' : 'livre',
       tone: failed ? 'critique' : 'succes',
       title: missionName(m),
+      parcels: parcelsOf([m], type),
+      client: clientOf(m, type),
       place: placeOf(m),
       cod: type === 'delivery' && !failed ? m.order?.amounts?.cod_amount : 0,
       done: `${failed ? (m.order?.status_label || 'Échec') : { pickup: collects.value ? 'Collecté' : 'Ramassé', delivery: 'Livré', return: 'Retourné' }[type]}${m.completed_at || m.updated_at ? ` · ${dateTime(m.completed_at || m.updated_at)}` : ''}`,
@@ -421,6 +448,8 @@ const cards = computed(() => {
       tone: TONE[type],
       title: ms.length > 1 && !returnGroup ? `${missionName(first)} : ${ms.length} colis` : missionName(first),
       note: returnGroup ? `${ms.length} colis à rendre · rien à encaisser` : '',
+      parcels: parcelsOf(ms, type),
+      client: clientOf(first, type),
       place: placeOf(first),
       cod: type === 'delivery' && !first.order.billed_monthly ? first.order.amounts?.cod_amount : 0,
       toAccept: ms.filter((m) => m.status === 'assigned').length,
