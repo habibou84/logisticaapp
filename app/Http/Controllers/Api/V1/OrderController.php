@@ -355,7 +355,7 @@ class OrderController extends Controller
     public function previewUpdate(UpdateOrderRequest $request, Order $order): JsonResponse
     {
         $before = ['total_fees' => $order->totalFees(), 'cod_amount' => (int) $order->cod_amount, 'billing_amount' => $order->billing_amount];
-        $after = $this->orders->previewUpdate($order, $request->safe()->except('expected'));
+        $after = $this->orders->previewUpdate($request->user(), $order, $request->safe()->except('expected'));
 
         return response()->json(['data' => [
             'before' => $before,

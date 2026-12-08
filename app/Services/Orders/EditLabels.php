@@ -2,9 +2,13 @@
 
 namespace App\Services\Orders;
 
+use App\Enums\Activity;
 use App\Enums\DeliveryDelay;
 use App\Enums\FeePayer;
 use App\Enums\ShipmentType;
+use App\Models\Department;
+use App\Models\Destination;
+use App\Models\Merchant;
 use App\Models\Zone;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
@@ -16,6 +20,13 @@ use Illuminate\Support\Carbon;
 class EditLabels
 {
     private const LABELS = [
+        'merchant_id' => 'Client',
+        'activity' => 'Activité',
+        'department_id' => 'Départ',
+        'requested_by' => 'Demandé par',
+        'to_department_id' => 'Département destinataire',
+        'destination_id' => 'Destination de l\'annuaire',
+        'items' => 'Articles',
         'recipient_name' => 'Nom du destinataire',
         'recipient_phone' => 'Téléphone du destinataire',
         'recipient_phone2' => 'Second téléphone',
@@ -50,6 +61,9 @@ class EditLabels
         'cod_amount' => 'À encaisser',
         'billing_amount' => 'Montant facturé',
     ];
+
+    // Valeur vide qui veut dire quelque chose
+    private const EMPTY = ['department_id' => 'le siège'];
 
     // Position GPS : une seule ligne, sans les coordonnées
     private const POSITIONS = ['delivery_lat' => 'Position GPS de la livraison', 'delivery_lng' => 'Position GPS de la livraison', 'pickup_lat' => 'Position GPS du ramassage', 'pickup_lng' => 'Position GPS du ramassage'];
@@ -88,8 +102,8 @@ class EditLabels
             $lines[$field] = [
                 'field' => $field,
                 'label' => self::LABELS[$field],
-                'from' => self::value($field, $change['from'] ?? null),
-                'to' => self::value($field, $change['to'] ?? null),
+                'from' => self::value($field, $change['from'] ?? null) ?? self::EMPTY[$field] ?? null,
+                'to' => self::value($field, $change['to'] ?? null) ?? self::EMPTY[$field] ?? null,
             ];
         }
 
@@ -118,6 +132,10 @@ class EditLabels
 
         return match (true) {
             in_array($field, ['delivery_zone_id', 'pickup_zone_id'], true) => self::zone((int) $value),
+            $field === 'merchant_id' => Merchant::withoutGlobalScopes()->whereKey((int) $value)->value('business_name') ?? "client {$value}",
+            $field === 'activity' => Activity::tryFrom((string) $value)?->label() ?? (string) $value,
+            in_array($field, ['department_id', 'to_department_id'], true) => Department::withoutGlobalScopes()->whereKey((int) $value)->value('name') ?? "département {$value}",
+            $field === 'destination_id' => Destination::withoutGlobalScopes()->whereKey((int) $value)->value('name') ?? "destination {$value}",
             in_array($field, self::MONEY, true) => Money::format((int) $value),
             in_array($field, ['is_fragile', 'is_express', 'requires_discharge'], true) => $value ? 'oui' : 'non',
             $field === 'fee_payer' => FeePayer::tryFrom((string) $value) === FeePayer::Recipient ? 'le destinataire' : 'le client',
