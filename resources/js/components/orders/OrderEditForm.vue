@@ -262,7 +262,7 @@
         <div v-if="items !== null && (items.length || products.length || !order.from_warehouse)" class="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <p class="text-sm font-semibold">Articles</p>
           <p v-if="locked('items')" class="text-sm text-slate-600"><Icone nom="verrou" taille="petite" class="inline align-[-0.15em]" /> {{ lockedReason(order, 'items') }}</p>
-          <div v-for="(item, i) in items" :key="i" class="grid grid-cols-[1fr_4.5rem_6.5rem_auto] items-center gap-2">
+          <div v-for="(item, i) in items" :key="i" :class="['grid items-center gap-2', mobile ? 'grid-cols-[1fr_1fr_auto] [&>:first-child]:col-span-3' : 'grid-cols-[1fr_4.5rem_6.5rem_auto]']">
             <select v-if="item.product_id !== undefined" v-model="item.product_id" :class="ui.input" :disabled="locked('items')" :aria-label="`Produit ${i + 1}`" @change="pickProduct(item)">
               <option :value="null" disabled>Choisir un produit…</option>
               <option v-for="p in productChoices(item)" :key="p.id" :value="p.id">{{ p.name }}{{ p.sku ? ` (${p.sku})` : '' }}{{ p.stock }}</option>
