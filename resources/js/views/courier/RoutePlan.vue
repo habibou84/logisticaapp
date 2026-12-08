@@ -43,7 +43,7 @@
             :disabled="busy || route.stops.length < 2" :aria-label="`Faire glisser l'arrêt ${i + 1}`" @pointerdown="dragStart($event, s)"
           ><Icone nom="glisser" /></button>
           <span :class="['grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold text-white', s.is_express ? 'bg-red-600' : 'bg-[var(--app-color)]']">{{ i + 1 }}</span>
-          <RouterLink :to="`/livreur/missions/${s.assignment_ids[0]}`" class="min-w-0 flex-1">
+          <RouterLink :to="stopLink(s)" class="min-w-0 flex-1">
             <span class="block font-semibold">{{ stopNames(s) }}</span>
             <span class="block text-sm font-medium text-slate-800"><template v-for="(t, k) in stopTasks(s)" :key="t.icon"><template v-if="k"> · </template><Icone :nom="t.icon" taille="petite" class="inline" /> {{ t.text }}</template></span>
             <span class="block text-sm text-slate-600"><Icone nom="adresse" taille="petite" class="inline" /> {{ s.zone }}<template v-if="s.address"> · {{ s.address }}</template></span>
@@ -74,7 +74,7 @@ import 'leaflet/dist/leaflet.css'
 import http, { apiErrorMessage } from '../../bootstrap/axios'
 import { currentPosition } from '../../composables/useGeolocation'
 import { useToastStore } from '../../stores/toasts'
-import { stopNames, stopTasks } from '../../utils/routeStops'
+import { stopLink, stopNames, stopTasks } from '../../utils/routeStops'
 import { meters } from '../../utils/shifts'
 
 const toasts = useToastStore()

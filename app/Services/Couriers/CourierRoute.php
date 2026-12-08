@@ -135,6 +135,8 @@ class CourierRoute
                 // pickup (ramasser ou collecter), delivery (livrer), return (rendre au client)
                 'type' => $a->type->value,
                 'tracking_code' => $order->tracking_code,
+                // Retours d'un même client : un seul écran pour tous ses colis
+                'merchant_id' => $order->merchant_id,
                 // Chez qui l'on passe : le destinataire pour une livraison, le client sinon
                 'recipient' => $delivery ? ($order->recipient_name ?: $order->recipient_phone) : ($order->merchant?->business_name ?: $order->pickup_contact_name),
                 'is_express' => (bool) $order->is_express,

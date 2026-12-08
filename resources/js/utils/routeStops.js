@@ -19,3 +19,10 @@ export const stopNames = (stop) => [...new Set(stop.orders.map((o) => o.recipien
 export function stopDirections(stop) {
   return stop.precision === 'exact' ? directionsLink(stop.lat, stop.lng) : mapsLink(null, null, `${stop.address || ''} ${stop.zone || ''}`.trim())
 }
+
+/** Arrêt de retours chez un même client : l'écran de tous ses colis ; sinon la première mission de l'arrêt */
+export function stopLink(stop) {
+  const merchants = new Set(stop.orders.map((o) => o.merchant_id))
+  if (stop.orders.every((o) => o.type === 'return') && merchants.size === 1 && stop.orders[0].merchant_id) return `/livreur/retour/${stop.orders[0].merchant_id}`
+  return `/livreur/missions/${stop.assignment_ids[0]}`
+}
