@@ -483,13 +483,13 @@ function openLabelScan() {
   labelScan.value = true
 }
 function onLabel(code, method) {
-  if (code === order.value.tracking_code?.toUpperCase()) {
+  if ([order.value.tracking_code, order.value.tracking_key].some((c) => c?.toUpperCase() === code)) {
     pickupCheck.value = method
     labelScan.value = false
     toasts.success('C\'est bien ce colis.')
     return
   }
-  labelMessage.value = { ok: false, text: `Ce n'est pas le bon colis (${code}) : celui-ci est ${order.value.tracking_code}.`, at: Date.now() }
+  labelMessage.value = { ok: false, text: `Ce n'est pas le bon colis : celui-ci est ${order.value.tracking_code}.`, at: Date.now() }
 }
 function typeLabel() {
   onLabel(labelCode.value.trim().toUpperCase(), 'code')

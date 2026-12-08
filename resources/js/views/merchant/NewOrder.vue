@@ -8,7 +8,7 @@
       <p v-if="created.delivery?.scheduled_date && created.delivery.scheduled_date > today()" class="mt-1 text-sm text-slate-600">Elle est dans « Prévues plus tard » et passera dans « Aujourd'hui » le jour de la livraison.</p>
     </div>
     <div class="m-card divide-y divide-slate-100 text-left">
-      <div class="flex items-center justify-between gap-3 p-4"><span class="text-slate-600">N° de suivi</span><strong class="font-mono tracking-wider">{{ created.tracking_code }}</strong></div>
+      <div class="flex items-center justify-between gap-3 p-4"><span class="text-slate-600">N° de course</span><strong class="font-mono tracking-wider">{{ created.tracking_code }}</strong></div>
       <div class="flex items-center justify-between gap-3 p-4">
         <span class="text-slate-600">Code de livraison<span class="block text-xs">à donner au destinataire</span></span>
         <strong class="font-mono text-xl tracking-[0.25em]">{{ created.delivery_code }}</strong>
@@ -532,7 +532,7 @@ const codAmount = computed(() => (form.items_amount || 0) + (form.fee_payer === 
 
 const shareLink = computed(() => {
   if (!created.value) return '#'
-  const url = `${siteOrigin()}/suivi/${created.value.tracking_code}`
+  const url = `${siteOrigin()}/suivi/${created.value.tracking_key || created.value.tracking_code}`
   const text = `Bonjour, votre commande ${auth.user?.merchant?.business_name || ''} est en préparation pour la livraison.\nSuivi : ${url}\nCode de livraison à donner au livreur : ${created.value.delivery_code}`
   const phone = (created.value.recipient.phone || '').replace(/\D/g, '')
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`

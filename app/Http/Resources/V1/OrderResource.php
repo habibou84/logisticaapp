@@ -29,6 +29,8 @@ class OrderResource extends JsonResource
         return [
             'id' => $this->id,
             'tracking_code' => $this->tracking_code,
+            // Clé du lien de suivi public (« /suivi/… ») : le numéro de course seul n'ouvre pas la page
+            'tracking_key' => $this->trackingKey(),
             // Colis sur un bon de retour : remis depuis l'écran du bon
             'return_slip_id' => $this->return_slip_id,
             'merchant_reference' => $this->merchant_reference,

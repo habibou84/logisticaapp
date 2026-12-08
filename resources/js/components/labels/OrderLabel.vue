@@ -111,7 +111,7 @@ const show = (field) => props.fields?.[field] !== false
 const logo = computed(() => (show('logo') ? company.value?.logo_url || DEFAULT_LOGO : null))
 const qr = ref('')
 watchEffect(async () => {
-  qr.value = await QRCode.toDataURL(`${siteOrigin()}/suivi/${props.order.tracking_code}`, { margin: 1, width: 240 })
+  qr.value = await QRCode.toDataURL(`${siteOrigin()}/suivi/${props.order.tracking_key || props.order.tracking_code}`, { margin: 1, width: 240 })
 })
 
 // Accusé de réception sur l'étiquette (réglage de l'entreprise ou du contrat, distribution par défaut)

@@ -67,7 +67,7 @@ class OrderLifecycleTest extends TestCase
             ->assertJsonPath('data.events.0.type', 'created')
             ->assertJsonPath('data.events.0.actor_name', $this->merchantUser->name);
 
-        $this->assertMatchesRegularExpression('/^LV-[2-9A-Z]{4}-[2-9A-Z]{4}$/', $response->json('data.tracking_code'));
+        $this->assertMatchesRegularExpression('/^E-\d{6}$/', $response->json('data.tracking_code'));
         $this->assertMatchesRegularExpression('/^\d{4}$/', $response->json('data.delivery_code'));
 
         // Changer la grille ensuite ne modifie pas la course

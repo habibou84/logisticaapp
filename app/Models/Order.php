@@ -28,13 +28,20 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class Order extends Model
 {
     /** @use HasFactory<OrderFactory> */
     use BelongsToCompany, HasFactory, SoftDeletes;
 
-    // Alphabet sans caractères ambigus (0/O, 1/I/L) pour les codes de suivi
+    /** Numéro de course : lettre de l'activité, tiret, compteur sur 6 chiffres au moins */
+    public const NUMBER_PATTERN = '[EDM]-\\d{6,}';
+
+    /** Ancien code de suivi (courses d'avant les numéros simples) */
+    public const LEGACY_CODE_PATTERN = 'LV-[A-Z0-9]{4}-[A-Z0-9]{4}';
+
+    // Alphabet sans caractères ambigus (0/O, 1/I/L) pour les clés des liens de suivi
     private const TRACKING_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 
     protected $fillable = [
@@ -182,7 +189,8 @@ class Order extends Model
         static::addGlobalScope(new ActivityScope);
         static::addGlobalScope(new PerimeterScope);
         static::creating(function (Order $order) {
-            $order->tracking_code ??= static::generateTrackingCode();
+            $order->tracking_code ??= static::nextNumber($order->activity);
+            $order->tracking_token ??= static::generateTrackingToken();
             $order->delivery_code ??= str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
             $order->status ??= OrderStatus::Pending;
         });
@@ -204,17 +212,77 @@ class Order extends Model
         });
     }
 
-    public static function generateTrackingCode(): string
+    /**
+     * Numéro suivant de l'activité (E-000427) : compteur verrouillé, une ligne par activité.
+     * Dans la transaction de la création : une course annulée en cours de route ne laisse pas de trou.
+     */
+    public static function nextNumber(Activity|string|null $activity): string
+    {
+        $activity = $activity instanceof Activity ? $activity : (Activity::tryFrom((string) $activity) ?? Activity::Ecommerce);
+
+        $number = DB::transaction(function () use ($activity) {
+            DB::table('order_number_counters')->insertOrIgnore(['activity' => $activity->value, 'last_number' => 0]);
+            $last = (int) DB::table('order_number_counters')->where('activity', $activity->value)->lockForUpdate()->value('last_number');
+            DB::table('order_number_counters')->where('activity', $activity->value)->update(['last_number' => $last + 1]);
+
+            return $last + 1;
+        });
+
+        return sprintf('%s-%06d', $activity->orderLetter(), $number);
+    }
+
+    /** Clé aléatoire du lien de suivi public : le numéro de course, lui, se devine */
+    public static function generateTrackingToken(): string
     {
         do {
-            $random = '';
-            for ($i = 0; $i < 8; $i++) {
-                $random .= self::TRACKING_ALPHABET[random_int(0, strlen(self::TRACKING_ALPHABET) - 1)];
+            $token = '';
+            for ($i = 0; $i < 12; $i++) {
+                $token .= self::TRACKING_ALPHABET[random_int(0, strlen(self::TRACKING_ALPHABET) - 1)];
             }
-            $code = 'LV-'.substr($random, 0, 4).'-'.substr($random, 4);
-        } while (static::withoutGlobalScopes()->where('tracking_code', $code)->exists());
+        } while (static::withoutGlobalScopes()->where('tracking_token', $token)->exists());
 
-        return $code;
+        return $token;
+    }
+
+    /** Ce qui suit « /suivi/ » dans le lien : la clé, ou l'ancien code (aléatoire lui aussi) */
+    public function trackingKey(): string
+    {
+        return $this->tracking_token ?: $this->tracking_code;
+    }
+
+    public function trackingPath(): string
+    {
+        return '/suivi/'.$this->trackingKey();
+    }
+
+    /**
+     * Course d'un lien de suivi : par sa clé, ou par son ancien code si elle n'a pas de clé.
+     * Un numéro de course seul n'ouvre rien (voir matchesRecipientPhone).
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeTrackingKey(Builder $query, string $key): void
+    {
+        $key = mb_strtoupper(trim($key));
+        $query->where(fn (Builder $q) => $q->where('tracking_token', $key)
+            ->orWhere(fn (Builder $q) => $q->whereNull('tracking_token')->where('tracking_code', $key)));
+    }
+
+    /** Les 4 derniers chiffres donnés sont-ils ceux d'un téléphone du destinataire ? */
+    public function matchesRecipientPhone(?string $lastDigits): bool
+    {
+        $given = preg_replace('/\D/', '', (string) $lastDigits);
+        if (strlen($given) !== 4) {
+            return false;
+        }
+        foreach ([$this->recipient_phone, $this->recipient_phone2] as $phone) {
+            $digits = preg_replace('/\D/', '', (string) $phone);
+            if (strlen($digits) >= 8 && hash_equals(substr($digits, -4), $given)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected function recipientPhone(): Attribute

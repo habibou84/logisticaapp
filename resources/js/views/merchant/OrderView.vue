@@ -386,7 +386,7 @@ const expensesTotal = computed(() => (order.value.expenses || []).filter((e) => 
 const shippingFee = computed(() => (order.value.is_shipping ? (order.value.shipping.fee ?? order.value.shipping.fee_estimate ?? 0) : 0))
 const net = computed(() => (collected.value ?? order.value.amounts.cod_amount) - order.value.amounts.total_fees - shippingFee.value - expensesTotal.value)
 const showNet = computed(() => order.value.status === 'delivered' || !isFinal.value)
-const trackingUrl = computed(() => `${siteOrigin()}/suivi/${order.value.tracking_code}`)
+const trackingUrl = computed(() => `${siteOrigin()}/suivi/${order.value.tracking_key || order.value.tracking_code}`)
 const beforePickup = computed(() => BEFORE_PICKUP.includes(order.value?.status))
 const canEdit = computed(() => !isFinal.value && order.value?.status !== 'out_for_delivery')
 
@@ -402,7 +402,7 @@ function openReschedule() {
 
 const whatsappShare = computed(() => {
   const o = order.value
-  const text = `Bonjour, votre commande ${auth.user?.merchant?.business_name || ''} sera livrée bientôt.\nSuivi : ${siteOrigin()}/suivi/${o.tracking_code}\nCode de livraison à donner au livreur : ${o.delivery_code}`
+  const text = `Bonjour, votre commande ${auth.user?.merchant?.business_name || ''} sera livrée bientôt.\nSuivi : ${siteOrigin()}/suivi/${o.tracking_key || o.tracking_code}\nCode de livraison à donner au livreur : ${o.delivery_code}`
   return `https://wa.me/${o.recipient.phone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`
 })
 
