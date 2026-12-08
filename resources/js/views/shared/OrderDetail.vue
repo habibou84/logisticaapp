@@ -277,7 +277,7 @@
       <StatusChangeForm v-if="statusModal.open" :order="order" :choices="statusModal.choices" @done="statusDone" />
     </Modal>
 
-    <OrderEditPanel :order="editing ? order : null" @close="editing = false" @saved="editSaved" />
+    <OrderEditPanel :order="editing ? order : null" @close="editing = false" @saved="editSaved" @refreshed="order = $event" />
 
     <LostParcelDialog :open="losing" :order="order" :couriers="couriers" @close="losing = false" @declared="declaredLost" />
     <OrderDecision :open="deciding" :order="order" :couriers="couriers" @close="deciding = false" @decided="decided" />

@@ -91,7 +91,7 @@ const props = defineProps({
   kind: { type: String, required: true, validator: (k) => ['recipient', 'place', 'date', 'amount'].includes(k) },
 })
 // saved : la course à jour et les anciennes valeurs des champs changés (pour « Annuler ») ; more : ouvrir le formulaire complet
-const emit = defineEmits(['saved', 'more'])
+const emit = defineEmits(['saved', 'more', 'refreshed'])
 
 const auth = useAuthStore()
 const uid = `quick-${props.kind}-${props.order.id}`
@@ -164,11 +164,16 @@ async function save() {
   saving.value = true
   error.value = ''
   try {
-    const { data } = await http.patch(`/orders/${props.order.id}`, changes)
+    const { data } = await http.patch(`/orders/${props.order.id}`, { ...changes, expected: before })
     cancel()
     emit('saved', data.data, before)
   } catch (e) {
     error.value = apiErrorMessage(e)
+    // Modifiée par quelqu'un d'autre entre-temps : la ligne reprend la course à jour
+    if (e.response?.data?.errors?.stale) {
+      const fresh = await http.get(`/orders/${props.order.id}`).catch(() => null)
+      if (fresh) emit('refreshed', fresh.data.data)
+    }
   } finally {
     saving.value = false
   }

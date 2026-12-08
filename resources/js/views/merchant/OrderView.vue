@@ -284,7 +284,7 @@
     </BottomSheet>
 
     <BottomSheet :open="sheet === 'edit'" title="Modifier la course" @close="sheet = null">
-      <OrderEditForm :order="order" mobile @saved="editSaved" @cancel="sheet = null" />
+      <OrderEditForm :order="order" mobile @saved="editSaved" @refreshed="order = $event" @cancel="sheet = null" />
     </BottomSheet>
   </div>
   <p v-else class="text-center text-slate-400 py-10">{{ error || 'Chargement…' }}</p>

@@ -12,7 +12,7 @@
             <button type="button" class="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-100" aria-label="Fermer" @click="close"><Icone nom="fermer" /></button>
           </header>
           <div class="flex-1 overflow-y-auto px-4 pt-4">
-            <OrderEditForm :key="order.id" :order="order" @saved="(o, fields) => $emit('saved', o, fields)" @cancel="close" @dirty="dirty = $event" />
+            <OrderEditForm :key="order.id" :order="order" @saved="(o, fields) => $emit('saved', o, fields)" @refreshed="$emit('refreshed', $event)" @cancel="close" @dirty="dirty = $event" />
           </div>
         </aside>
       </div>
@@ -30,7 +30,7 @@ const props = defineProps({
   // Course à modifier ; null : panneau fermé
   order: { type: Object, default: null },
 })
-const emit = defineEmits(['close', 'saved'])
+const emit = defineEmits(['close', 'saved', 'refreshed'])
 
 const dirty = ref(false)
 watch(() => props.order?.id, () => { dirty.value = false })

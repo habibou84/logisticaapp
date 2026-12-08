@@ -14,6 +14,8 @@ enum Permission: string
     case OrdersDispatch = 'orders.dispatch';
     case OrdersUpdateStatus = 'orders.update_status';
     case OrdersCancel = 'orders.cancel';
+    // Changer le client ou l'activité d'une course déjà créée (change la facturation)
+    case OrdersEditSensitive = 'orders.edit_sensitive';
 
     // Livreurs
     case CouriersManage = 'couriers.manage';
@@ -69,6 +71,7 @@ enum Permission: string
             self::OrdersDispatch => 'Dispatch (assigner les livreurs)',
             self::OrdersUpdateStatus => 'Changer l\'état des courses',
             self::OrdersCancel => 'Annuler une course',
+            self::OrdersEditSensitive => 'Changer le client ou l\'activité d\'une course',
             self::CouriersManage => 'Gérer les livreurs',
             self::PlanningManage => 'Planning et automatismes',
             self::FleetManage => 'Véhicules',
@@ -111,6 +114,7 @@ enum Permission: string
             self::OrdersDispatch => 'Assigner et retirer les livreurs, carte, disponibilités, journée de livraison, retours, journal des messages.',
             self::OrdersUpdateStatus => 'Faire avancer une course (réception au dépôt, préparation).',
             self::OrdersCancel => 'Annuler une course de l\'équipe (le client annule toujours la sienne avant ramassage).',
+            self::OrdersEditSensitive => 'Avant le ramassage : rattacher la course à un autre client ou à une autre activité (prix et facturation recalculés).',
             self::CouriersManage => 'Fiche du livreur : zones, véhicule, règle d\'acceptation des missions.',
             self::PlanningManage => 'Règles du planning, absences, pause et réglage des automatismes.',
             self::FleetManage => 'Parc, papiers, entretien, carnet, échéances et réglages des véhicules.',
@@ -147,7 +151,7 @@ enum Permission: string
     public function domain(): string
     {
         return match ($this) {
-            self::OrdersView, self::OrdersCreate, self::OrdersDispatch, self::OrdersUpdateStatus, self::OrdersCancel => 'orders',
+            self::OrdersView, self::OrdersCreate, self::OrdersDispatch, self::OrdersUpdateStatus, self::OrdersCancel, self::OrdersEditSensitive => 'orders',
             self::CouriersManage, self::PlanningManage, self::FleetManage, self::FieldEventsManage, self::RatingsManage, self::PayManage => 'couriers',
             self::RepairsManage, self::RepairsPurchases => 'workshop',
             self::MerchantsView, self::MerchantsManage, self::RatesManage, self::DepartmentsManage, self::DestinationsManage,

@@ -48,7 +48,7 @@ const READERS = {
 }
 
 // Champs dont le changement recalcule le prix ou le montant à encaisser
-export const PRICE_FIELDS = ['pickup_zone_id', 'delivery_zone_id', 'is_express', 'is_fragile', 'weight_kg', 'shipment_type', 'shipment_quantity', 'delivery_delay', 'items_amount', 'fee_payer']
+export const PRICE_FIELDS = ['pickup_zone_id', 'delivery_zone_id', 'is_express', 'is_fragile', 'weight_kg', 'shipment_type', 'shipment_quantity', 'delivery_delay', 'items_amount', 'fee_payer', 'merchant_id', 'activity', 'items']
 
 export const TIME_SLOTS = [
   { value: '08-12', label: 'Matin (8h-12h)' },
@@ -60,7 +60,7 @@ const clean = (v) => (v === '' || v === undefined ? null : v)
 
 /** Valeurs actuelles de la course (toutes, ou seulement les champs demandés) */
 export function orderEditValues(order, fields = Object.keys(READERS)) {
-  return Object.fromEntries(fields.map((f) => [f, clean(READERS[f](order))]))
+  return Object.fromEntries(fields.filter((f) => READERS[f]).map((f) => [f, clean(READERS[f](order))]))
 }
 
 /** Champs changés par rapport à la course : seuls ceux-là sont envoyés */

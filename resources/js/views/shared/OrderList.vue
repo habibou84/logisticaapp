@@ -258,6 +258,7 @@
         <button v-if="auth.can('orders.dispatch') && withCourierSelected.length" class="btn-secondary text-red-700" :disabled="assigning" @click="bulkUnassign">
           Retirer le livreur ({{ withCourierSelected.length }})
         </button>
+        <button v-if="auth.can('orders.dispatch')" class="btn-secondary" @click="openBulkEdit"><Icone nom="modifier" />Jour ou lieu</button>
         <!-- Distribution : liste à faire signer à chaque remise -->
         <a :href="`/feuille-de-route?ids=${selected.join(',')}`" target="_blank" class="btn-secondary"><Icone nom="imprimer" />Feuille de route</a>
         <a :href="`/etiquettes?ids=${selected.join(',')}`" target="_blank" class="btn-secondary"><Icone nom="etiquette" />Étiquettes</a>
@@ -349,14 +350,14 @@
               </td>
               <td v-if="isStaff" class="p-2">{{ o.merchant?.business_name }}</td>
               <td class="p-2">
-                <QuickEdit :order="o" kind="recipient" @saved="quickSaved" @more="editing = $event">
+                <QuickEdit :order="o" kind="recipient" @saved="quickSaved" @refreshed="replaceOrder" @more="editing = $event">
                   <span class="block">{{ o.recipient.name || '—' }}</span>
                   <span class="text-xs text-slate-600">{{ o.recipient.phone }}</span>
                 </QuickEdit>
               </td>
               <td class="p-2 whitespace-nowrap">
                 {{ o.pickup.zone_name }} →
-                <QuickEdit :order="o" kind="place" @saved="quickSaved" @more="editing = $event">{{ o.delivery.zone_name }}</QuickEdit>
+                <QuickEdit :order="o" kind="place" @saved="quickSaved" @refreshed="replaceOrder" @more="editing = $event">{{ o.delivery.zone_name }}</QuickEdit>
               </td>
               <td class="p-2">
                 <OrderStatusCell :order="o" :late="isLate(o)" :carried="isCarried(o)" :late-day="deliveryDay(o)" @decide="deciding = $event" />
@@ -367,11 +368,11 @@
               <!-- Distribution, MAD : rien à encaisser, la course passe sur la facture du mois -->
               <td class="p-2 text-right whitespace-nowrap">
                 <span v-if="o.billed_monthly" class="text-xs text-indigo-700">Facturé au mois</span>
-                <QuickEdit v-else :order="o" kind="amount" @saved="quickSaved" @more="editing = $event">{{ money(o.amounts.cod_amount) }}</QuickEdit>
+                <QuickEdit v-else :order="o" kind="amount" @saved="quickSaved" @refreshed="replaceOrder" @more="editing = $event">{{ money(o.amounts.cod_amount) }}</QuickEdit>
               </td>
               <td class="p-2 text-xs whitespace-nowrap">
                 <!-- Jour de livraison : la date prévue, sinon le jour de création -->
-                <QuickEdit :order="o" kind="date" @saved="quickSaved" @more="editing = $event">
+                <QuickEdit :order="o" kind="date" @saved="quickSaved" @refreshed="replaceOrder" @more="editing = $event">
                   <span class="font-medium text-slate-800">{{ date(o.delivery.scheduled_date || o.created_at) }}<template v-if="o.delivery.time_slot"> · {{ o.delivery.time_slot }}h</template></span>
                 </QuickEdit>
                 <div class="text-slate-600">créée {{ dateTime(o.created_at) }}</div>
@@ -384,7 +385,36 @@
     </template>
 
     <OrderDecision :open="!!deciding" :order="deciding" :couriers="couriers" @close="deciding = null" @decided="decided" />
-    <OrderEditPanel :order="editing" @close="editing = null" @saved="editSaved" />
+    <OrderEditPanel :order="editing" @close="editing = null" @saved="editSaved" @refreshed="(o) => { replaceOrder(o); editing = orders.find((x) => x.id === o.id) ?? o }" />
+
+    <!-- Sélection : même jour, même créneau ou même lieu de livraison pour plusieurs courses -->
+    <Modal :open="bulkEditing" :title="`Modifier ${selected.length} course(s)`" @close="bulkEditing = false">
+      <form class="space-y-4" novalidate @submit.prevent="bulkEdit">
+        <p class="text-sm text-slate-600">Ne remplissez que ce qui change. Les courses parties en livraison ou terminées sont laissées telles quelles.</p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label class="label" for="bulk-date">Jour de livraison</label>
+            <input id="bulk-date" v-model="bulkForm.delivery_scheduled_date" type="date" :min="todayIso" class="input">
+          </div>
+          <div>
+            <label class="label" for="bulk-slot">Créneau</label>
+            <select id="bulk-slot" v-model="bulkForm.delivery_time_slot" class="input">
+              <option value="">Ne pas changer</option>
+              <option :value="null">Indifférent</option>
+              <option v-for="s in TIME_SLOTS" :key="s.value" :value="s.value">{{ s.label }}</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <CommuneQuartier id="bulk-zone" v-model="bulkForm.delivery_zone_id" :zones="editZones" commune-label="Commune ou ville de livraison" @added="(z) => editZones.push(z)" />
+          <p class="mt-1 text-xs text-slate-600">Changer de lieu recalcule les frais de livraison de chaque course.</p>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" :disabled="bulkSaving" @click="bulkEditing = false">Annuler</button>
+          <button type="submit" class="btn-primary" :disabled="bulkSaving || !bulkChanges">{{ bulkSaving ? 'Enregistrement…' : `Modifier ${selected.length} course(s)` }}</button>
+        </div>
+      </form>
+    </Modal>
   </div>
 </template>
 
@@ -401,7 +431,9 @@ import OrderDecision from '../../components/OrderDecision.vue'
 import CourierCell from '../../components/CourierCell.vue'
 import OrderEditPanel from '../../components/orders/OrderEditPanel.vue'
 import QuickEdit from '../../components/orders/QuickEdit.vue'
-import { canEditOrder } from '../../utils/orderEdit'
+import { canEditOrder, editZones, TIME_SLOTS, useEditZones } from '../../utils/orderEdit'
+import CommuneQuartier from '../../components/CommuneQuartier.vue'
+import Modal from '../../components/Modal.vue'
 import PickupGroupsPanel from '../../components/PickupGroupsPanel.vue'
 import DeliveryDayBar from '../../components/DeliveryDayBar.vue'
 import AutoAssignBanner from '../../components/AutoAssignBanner.vue'
@@ -774,6 +806,39 @@ function quickSaved(order, before) {
       },
     },
   })
+}
+
+// Sélection : même jour, même créneau ou même lieu de livraison pour toutes les courses cochées
+const bulkEditing = ref(false)
+const bulkSaving = ref(false)
+const bulkForm = reactive({ delivery_scheduled_date: '', delivery_time_slot: '', delivery_zone_id: null })
+const bulkChanges = computed(() => !!bulkForm.delivery_scheduled_date || bulkForm.delivery_time_slot !== '' || bulkForm.delivery_zone_id !== null)
+function openBulkEdit() {
+  Object.assign(bulkForm, { delivery_scheduled_date: '', delivery_time_slot: '', delivery_zone_id: null })
+  useEditZones()
+  bulkEditing.value = true
+}
+async function bulkEdit() {
+  const payload = { order_ids: selected.value }
+  if (bulkForm.delivery_scheduled_date) payload.delivery_scheduled_date = bulkForm.delivery_scheduled_date
+  if (bulkForm.delivery_time_slot !== '') payload.delivery_time_slot = bulkForm.delivery_time_slot
+  if (bulkForm.delivery_zone_id !== null) payload.delivery_zone_id = bulkForm.delivery_zone_id
+  bulkSaving.value = true
+  try {
+    const { data } = await http.post('/orders/bulk-edit', payload)
+    if (data.data.updated.length) toasts.success(`${data.data.updated.length} course(s) modifiée(s).`)
+    Object.entries(data.data.errors).forEach(([id, message]) => {
+      const code = orders.value.find((o) => o.id === Number(id))?.tracking_code || id
+      toasts.error(`${code} : ${message}`)
+    })
+    bulkEditing.value = false
+    selected.value = []
+    await load(meta.value?.current_page || 1)
+  } catch (e) {
+    toasts.error(apiErrorMessage(e))
+  } finally {
+    bulkSaving.value = false
+  }
 }
 
 // Suite à donner à un colis non livré
