@@ -374,10 +374,15 @@ class OrderService
         return ['allowed' => true, 'reason' => null, 'locked' => $locked];
     }
 
-    public function update(User $actor, Order $order, array $data): Order
+    /**
+     * @param  array<string, mixed>  $expected  valeurs que l'écran affichait pour les champs modifiés : si l'une a
+     *                                          changé entre-temps (quelqu'un d'autre), rien n'est enregistré
+     */
+    public function update(User $actor, Order $order, array $data, array $expected = []): Order
     {
-        return DB::transaction(function () use ($actor, $order, $data) {
+        return DB::transaction(function () use ($actor, $order, $data, $expected) {
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $this->assertNotStale($order, $data, $expected);
             $this->applyEdit($order, $data);
 
             $changes = collect($order->getDirty())->except(['updated_at', 'pricing_details'])
@@ -409,9 +414,63 @@ class OrderService
             $this->journal->record($order, $actor, OrderEventType::Edited, [
                 'meta' => ['changes' => $changes],
             ]);
+            $this->tellCouriers($order, $actor, array_keys($changes));
 
             return $order;
         });
+    }
+
+    /**
+     * Modification simultanée : l'écran envoie ce qu'il affichait ; une valeur changée entre-temps bloque tout.
+     */
+    private function assertNotStale(Order $order, array $data, array $expected): void
+    {
+        $changed = [];
+        foreach (array_intersect_key($expected, $data) as $field => $shown) {
+            if (! in_array($field, [...self::PICKUP_FIELDS, ...self::DELIVERY_FIELDS, ...self::PACKAGE_FIELDS, ...self::MONEY_FIELDS], true)) {
+                continue;
+            }
+            $current = $order->getAttribute($field);
+            $current = match (true) {
+                $current instanceof \DateTimeInterface => $current->format('Y-m-d'),
+                $current instanceof \BackedEnum => $current->value,
+                default => $current,
+            };
+            $same = is_bool($current) || is_bool($shown)
+                ? (bool) $current === (bool) $shown
+                : (is_numeric($current) && is_numeric($shown) ? (float) $current === (float) $shown : (string) $current === (string) $shown);
+            if (! $same) {
+                $changed[] = $field;
+            }
+        }
+        if ($changed !== []) {
+            $what = mb_strtolower(implode(', ', EditLabels::labels($changed)));
+
+            throw new BusinessRuleException("Cette course vient d'être modifiée par quelqu'un d'autre ({$what}). Rien n'a été enregistré : vérifiez les nouvelles valeurs, puis recommencez.", 'stale');
+        }
+    }
+
+    /**
+     * Adresse, téléphone, jour ou montant changés : les livreurs en mission sur la course sont prévenus.
+     *
+     * @param  list<string>  $fields  champs modifiés
+     */
+    private function tellCouriers(Order $order, User $actor, array $fields): void
+    {
+        $labels = EditLabels::labels(array_values(array_intersect($fields, EditLabels::COURIER_FIELDS)));
+        if ($labels === []) {
+            return;
+        }
+        $couriers = User::withoutGlobalScopes()
+            ->whereIn('id', $order->assignments()->active()->with('courier:id,user_id')->get()->pluck('courier.user_id')->filter())
+            ->where('id', '!=', $actor->id)
+            ->get();
+        if ($couriers->isEmpty()) {
+            return;
+        }
+        $title = "✏️ Course {$order->tracking_code} modifiée";
+        $body = 'Changé : '.mb_strtolower(implode(', ', $labels)).'. Ouvrez la mission pour voir les nouvelles informations.';
+        DB::afterCommit(fn () => Notification::send($couriers, new OrderAlert($order, 'order_edited', $title, $body)));
     }
 
     /**

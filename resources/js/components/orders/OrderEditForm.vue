@@ -250,7 +250,8 @@ const props = defineProps({
   // Espace client sur téléphone : styles mobiles
   mobile: { type: Boolean, default: false },
 })
-const emit = defineEmits(['saved', 'cancel', 'dirty'])
+// refreshed : la course a été modifiée par quelqu'un d'autre, voici sa version à jour (la saisie en cours est gardée)
+const emit = defineEmits(['saved', 'cancel', 'dirty', 'refreshed'])
 
 const auth = useAuthStore()
 const isMerchant = computed(() => !!auth.user?.merchant_id)
@@ -327,11 +328,16 @@ async function submit() {
   error.value = ''
   saving.value = true
   try {
-    const { data } = await http.patch(`/orders/${props.order.id}`, changes.value)
+    // « expected » : ce que l'écran affichait, pour refuser si quelqu'un a changé ces champs entre-temps
+    const { data } = await http.patch(`/orders/${props.order.id}`, { ...changes.value, expected: orderEditValues(props.order, Object.keys(changes.value)) })
     emit('saved', data.data, Object.keys(changes.value))
   } catch (e) {
     errors.value = e.response?.data?.errors || {}
     error.value = apiErrorMessage(e)
+    if (errors.value.stale) {
+      const fresh = await http.get(`/orders/${props.order.id}`).catch(() => null)
+      if (fresh) emit('refreshed', fresh.data.data)
+    }
   } finally {
     saving.value = false
   }

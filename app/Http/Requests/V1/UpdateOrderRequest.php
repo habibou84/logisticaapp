@@ -58,6 +58,8 @@ class UpdateOrderRequest extends FormRequest
             'merchant_note' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'items_amount' => ['sometimes', 'integer', 'min:0', 'max:100000000'],
             'fee_payer' => ['sometimes', Rule::enum(FeePayer::class)],
+            // Valeurs affichées à l'écran pour les champs modifiés (refus si quelqu'un les a changées entre-temps)
+            'expected' => ['sometimes', 'array', 'max:40'],
         ];
     }
 

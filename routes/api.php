@@ -600,6 +600,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
         // Courses non traitées : nouvelle date ou annulation de plusieurs courses
         Route::post('orders/bulk-reschedule', [OrderActionController::class, 'bulkReschedule'])->name('orders.bulk-reschedule');
         Route::post('orders/bulk-cancel', [OrderActionController::class, 'bulkCancel'])->name('orders.bulk-cancel');
+        // Sélection de la liste : même jour, même créneau ou même lieu de livraison
+        Route::post('orders/bulk-edit', [OrderActionController::class, 'bulkEdit'])->name('orders.bulk-edit');
         // Avant la ressource : « counts » n'est pas un identifiant de course
         Route::get('orders/counts', [OrderController::class, 'counts'])->name('orders.counts');
         // Courses non traitées (jour dépassé, plus dans la règle de l'activité) regroupées par date, livreur ou client

@@ -21,7 +21,14 @@
       <p v-if="event.meta?.collected_amount !== undefined" class="text-sm text-slate-700">Encaissé : {{ money(event.meta.collected_amount) }}</p>
       <p v-if="event.meta?.pickup_check" class="text-xs text-slate-600"><Icone :nom="event.meta.pickup_check === 'scan' ? 'scanner' : 'clavier'" taille="petite" class="inline align-text-bottom" /> {{ event.meta.pickup_check === 'scan' ? 'Étiquette scannée à la collecte' : 'Code du colis tapé à la main à la collecte' }}</p>
       <p v-if="event.meta?.offline" class="text-xs text-sky-700"><Icone nom="hors-ligne" taille="petite" class="inline align-text-bottom" /> Fait hors connexion, envoyé au retour du réseau</p>
-      <ul v-if="event.meta?.changes" class="text-xs text-slate-600 list-disc ml-4">
+      <!-- Modifications en clair (libellé, ancienne et nouvelle valeur) ; anciens événements : nom des champs -->
+      <ul v-if="event.meta?.changes_text?.length" class="text-xs text-slate-600 list-disc ml-4">
+        <li v-for="c in event.meta.changes_text" :key="c.field">
+          <span class="font-medium text-slate-700">{{ c.label }}</span> :
+          <template v-if="c.from !== null"><s>{{ c.from }}</s> → </template>{{ c.to ?? 'retiré' }}
+        </li>
+      </ul>
+      <ul v-else-if="event.meta?.changes && !event.meta?.changes_text" class="text-xs text-slate-600 list-disc ml-4">
         <li v-for="(change, field) in event.meta.changes" :key="field">{{ field }} : {{ change.from ?? '—' }} → {{ change.to ?? '—' }}</li>
       </ul>
       <p v-if="event.note" class="text-sm bg-slate-50 rounded px-2 py-1 mt-1 whitespace-pre-line">{{ event.note }}</p>
