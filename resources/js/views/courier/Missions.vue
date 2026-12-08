@@ -141,11 +141,8 @@
               </div>
               <!-- Livraison : téléphone du destinataire, bien visible sous son nom -->
               <p v-if="c.phone" class="mt-0.5 flex items-center gap-1 text-sm font-semibold tabular-nums text-slate-900"><Icone nom="appeler" taille="petite" />{{ c.phone }}</p>
-              <!-- Livraison : le client (nom coupé s'il est long) puis le numéro de course, toujours entier -->
-              <p v-if="!c.rows && c.parcels.length" class="mt-0.5 flex items-center gap-2 text-sm">
-                <span v-if="c.client" class="flex shrink-0 items-center gap-1 text-slate-600"><Icone nom="marchand" taille="petite" />{{ c.client }}</span>
-                <span class="shrink-0 whitespace-nowrap rounded-md bg-slate-100 px-2 py-px font-semibold tabular-nums text-slate-900">{{ c.parcels[0].number }}</span>
-              </p>
+              <!-- Livraison : le client (boutique, client MAD ou distribution) -->
+              <p v-if="c.client" class="mt-0.5 flex items-center gap-1 truncate text-sm text-slate-600"><Icone nom="marchand" taille="petite" /><span class="truncate">{{ c.client }}</span></p>
               <p class="mt-0.5 flex items-center gap-1 truncate text-sm text-slate-600"><Icone nom="adresse" taille="petite" /><span class="truncate">{{ c.place }}</span></p>
               <!-- Ramassage, retour : par colis, le numéro de course, le destinataire et son téléphone ; trois au plus -->
               <div v-if="c.rows" class="mt-2 space-y-2 border-t border-slate-200 pt-2">
@@ -160,9 +157,11 @@
               </div>
               <p v-if="c.note" class="mt-0.5 text-sm font-semibold text-slate-700">{{ c.note }}</p>
               <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                <!-- Livraison : le numéro de course en tête des étiquettes -->
+                <span v-if="!c.rows && c.parcels.length" class="whitespace-nowrap rounded-md bg-slate-100 px-2 py-0.5 text-sm font-semibold tabular-nums text-slate-900">{{ c.parcels[0].number }}</span>
                 <span v-if="c.toAccept" class="rounded-full bg-amber-50 px-2 py-0.5 text-[13px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200">{{ c.missions.length > 1 ? `${c.toAccept} à accepter` : 'Nouvelle · à accepter' }}</span>
                 <span v-else-if="c.started" class="rounded-full bg-blue-50 px-2 py-0.5 text-[13px] font-medium text-blue-800 ring-1 ring-inset ring-blue-200">En route</span>
-                <StatusBadge v-else-if="c.status && !c.note" :status="c.status" :label="c.statusLabel" />
+                <StatusBadge v-else-if="c.status && !c.note && !c.status.endsWith('_assigned')" :status="c.status" :label="c.statusLabel" />
                 <span v-if="c.done" :class="['inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[13px] font-medium ring-1 ring-inset', c.failed ? 'bg-red-50 text-red-700 ring-red-200' : 'bg-emerald-50 text-emerald-800 ring-emerald-200']">
                   <Icone :nom="c.failed ? 'echec' : 'livre'" taille="petite" />{{ c.done }}
                 </span>
@@ -402,8 +401,8 @@ const parcelsOf = (ms, type) => ms.filter((m) => m.order?.tracking_code).map((m)
 // Livraison : le nom du destinataire, court, puis son téléphone
 const recipientPhone = (m, type) => (type === 'delivery' && m.order?.recipient?.name ? localPhone(m.order.recipient.phone) : '')
 const titleOf = (m, type) => (type === 'delivery' ? short(missionName(m), 22) : missionName(m))
-// Livraison : le titre est le destinataire ; le client (boutique, client MAD ou distribution) précède le numéro
-const clientOf = (m, type) => (type === 'delivery' ? short(m.order?.merchant?.business_name) : '')
+// Livraison : le titre est le destinataire ; le client (boutique, client MAD ou distribution) vient sous le destinataire
+const clientOf = (m, type) => (type === 'delivery' ? m.order?.merchant?.business_name || '' : '')
 
 // Liste de la tuile et du sous-onglet choisis
 const cards = computed(() => {

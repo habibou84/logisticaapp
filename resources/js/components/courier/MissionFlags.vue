@@ -1,7 +1,7 @@
 <script>
 import { defineComponent, h } from 'vue'
 import Icone from '../ui/Icone.vue'
-import { hour, money } from '../../utils/format'
+import { hour } from '../../utils/format'
 
 // Les cinq tons de la charte : un sens par couleur, toujours avec un mot
 export const TONS = {
@@ -14,8 +14,7 @@ export const TONS = {
 
 /**
  * Étiquettes d'une ou plusieurs missions (application livreur), toujours dans le même ordre et les mêmes couleurs :
- * heure demandée, en attente de validation, express, décharge, consignes non lues, à envoyer (hors connexion), à expédier,
- * facturée au mois, gain prévu.
+ * heure demandée, en attente de validation, express, décharge, consignes non lues, à envoyer (hors connexion), à expédier.
  */
 export default defineComponent({
   props: { missions: { type: Array, required: true } },
@@ -23,9 +22,7 @@ export default defineComponent({
     const flag = (ton, icon, text, title) => h('span', { class: `inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[13px] font-medium ring-1 ring-inset ${TONS[ton]}`, title }, [icon && h(Icone, { nom: icon, taille: 'petite' }), text])
     return () => {
       const ms = props.missions
-      const gain = ms.reduce((sum, m) => sum + (m.gain || 0), 0)
       const unread = ms.reduce((sum, m) => sum + (m.unread_messages || 0), 0)
-      const billed = ms.find((m) => m.order?.billed_monthly)
       const timed = ms.find((m) => m.type === 'delivery' && m.order?.delivery?.time)
       return [
         // Heure précise demandée par le destinataire
@@ -37,8 +34,6 @@ export default defineComponent({
         unread && flag('info', 'message', String(unread), 'Consignes de l\'agence'),
         ms.some((m) => m.offline) && flag('info', 'sablier', 'À envoyer', 'Enregistré sur le téléphone, envoi au retour du réseau'),
         ms.some((m) => m.type === 'delivery' && m.order?.is_shipping) && flag('info', 'expedition', 'À expédier'),
-        billed && flag('neutre', null, billed.order.activity_label),
-        gain && flag('succes', 'gain', `+ ${money(gain)}`, 'Votre gain prévu'),
       ].filter(Boolean)
     }
   },
