@@ -487,6 +487,7 @@ const SCAN_PLACES = {
   receipts: 'Tickets d\'expédition, reçus de frais',
   returns: 'Remise des retours (bon signé)',
   vehicle: 'Papiers des véhicules et permis, reçus de carburant',
+  contract: 'Contrats signés (distribution, MAD, stockage, location)',
 }
 const LABEL_FIELDS = {
   cod: 'Montant à encaisser (e-commerce)',

@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\V1\ClientReportController;
 use App\Http\Controllers\Api\V1\ClientSpaceController;
 use App\Http\Controllers\Api\V1\ClientSupplementController;
 use App\Http\Controllers\Api\V1\CompanyController;
+use App\Http\Controllers\Api\V1\ContractDocumentController;
 use App\Http\Controllers\Api\V1\CourierActivityController;
 use App\Http\Controllers\Api\V1\CourierAvailabilityController;
 use App\Http\Controllers\Api\V1\CourierController;
@@ -672,6 +673,13 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('merchants/{merchant}/billing-plans', [BillingPlanController::class, 'store'])->name('merchants.billing-plans.store');
         Route::patch('billing-plans/{billingPlan}', [BillingPlanController::class, 'update'])->name('billing-plans.update');
         Route::delete('billing-plans/{billingPlan}', [BillingPlanController::class, 'destroy'])->name('billing-plans.destroy');
+        // Papiers des contrats (contrat signé, avenant…) : distribution et MAD, stockage, location de véhicule
+        Route::controller(ContractDocumentController::class)->group(function () {
+            Route::get('contracts/{type}/{id}/documents', 'index')->whereIn('type', ['billing_plan', 'storage', 'lease'])->whereNumber('id')->name('contracts.documents.index');
+            Route::post('contracts/{type}/{id}/documents', 'store')->whereIn('type', ['billing_plan', 'storage', 'lease'])->whereNumber('id')->middleware('throttle:30,1')->name('contracts.documents.store');
+            Route::get('contract-documents/{document}/file', 'file')->name('contract-documents.file');
+            Route::delete('contract-documents/{document}', 'destroy')->name('contract-documents.destroy');
+        });
         // Parcours des livreurs en MAD (routine du matin avant d'arriver chez le client) : équipe et client
         Route::controller(RoutineController::class)->group(function () {
             Route::get('routines/contracts', 'contracts')->name('routines.contracts');
