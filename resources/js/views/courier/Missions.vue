@@ -139,12 +139,29 @@
                 <p class="truncate font-semibold">{{ c.title }}</p>
                 <span v-if="c.cod" class="whitespace-nowrap font-bold tabular-nums">{{ money(c.cod) }}</span>
               </div>
-              <p class="flex items-center gap-1 truncate text-sm text-slate-600"><Icone nom="adresse" taille="petite" /><span class="truncate">{{ c.place }}</span></p>
+              <!-- Livraison : téléphone du destinataire, bien visible sous son nom -->
+              <p v-if="c.phone" class="mt-0.5 flex items-center gap-1 text-sm font-semibold tabular-nums text-slate-900"><Icone nom="appeler" taille="petite" />{{ c.phone }}</p>
+              <!-- Livraison : le client (boutique, client MAD ou distribution) -->
+              <p v-if="c.client" class="mt-0.5 flex items-center gap-1 truncate text-sm text-slate-600"><Icone nom="marchand" taille="petite" /><span class="truncate">{{ c.client }}</span></p>
+              <p class="mt-0.5 flex items-center gap-1 truncate text-sm text-slate-600"><Icone nom="adresse" taille="petite" /><span class="truncate">{{ c.place }}</span></p>
+              <!-- Ramassage, retour : par colis, le numéro de course, le destinataire et son téléphone ; trois au plus -->
+              <div v-if="c.rows" class="mt-2 space-y-2 border-t border-slate-200 pt-2">
+                <div v-for="p in c.parcels.slice(0, 3)" :key="p.number" class="flex items-start gap-2 text-sm">
+                  <span class="shrink-0 whitespace-nowrap rounded-md bg-slate-100 px-2 py-px font-semibold tabular-nums text-slate-900">{{ p.number }}</span>
+                  <p class="min-w-0">
+                    <span v-if="p.text" class="block truncate text-slate-600">{{ p.text }}</span>
+                    <span v-if="p.phone" class="block font-semibold tabular-nums text-slate-900">{{ p.phone }}</span>
+                  </p>
+                </div>
+                <p v-if="c.parcels.length > 3" class="text-sm font-medium text-slate-600">+ {{ c.parcels.length - 3 }} autre{{ c.parcels.length > 4 ? 's' : '' }}</p>
+              </div>
               <p v-if="c.note" class="mt-0.5 text-sm font-semibold text-slate-700">{{ c.note }}</p>
               <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                <!-- Livraison : le numéro de course en tête des étiquettes -->
+                <span v-if="!c.rows && c.parcels.length" class="whitespace-nowrap rounded-md bg-slate-100 px-2 py-0.5 text-sm font-semibold tabular-nums text-slate-900">{{ c.parcels[0].number }}</span>
                 <span v-if="c.toAccept" class="rounded-full bg-amber-50 px-2 py-0.5 text-[13px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200">{{ c.missions.length > 1 ? `${c.toAccept} à accepter` : 'Nouvelle · à accepter' }}</span>
                 <span v-else-if="c.started" class="rounded-full bg-blue-50 px-2 py-0.5 text-[13px] font-medium text-blue-800 ring-1 ring-inset ring-blue-200">En route</span>
-                <StatusBadge v-else-if="c.status && !c.note" :status="c.status" :label="c.statusLabel" />
+                <StatusBadge v-else-if="c.status && !c.note && !c.status.endsWith('_assigned')" :status="c.status" :label="c.statusLabel" />
                 <span v-if="c.done" :class="['inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[13px] font-medium ring-1 ring-inset', c.failed ? 'bg-red-50 text-red-700 ring-red-200' : 'bg-emerald-50 text-emerald-800 ring-emerald-200']">
                   <Icone :nom="c.failed ? 'echec' : 'livre'" taille="petite" />{{ c.done }}
                 </span>
@@ -200,7 +217,7 @@ import { useAuthStore } from '../../stores/auth'
 import { useNotificationStore } from '../../stores/notifications'
 import { useCourierMessageStore } from '../../stores/courierMessages'
 import { enablePush, initPush, push } from '../../composables/usePush'
-import { dateTime, money } from '../../utils/format'
+import { dateTime, localPhone, money } from '../../utils/format'
 
 /**
  * Mes missions (accueil du livreur) : « Avant de partir » (ce qu'il faut faire ou savoir), son itinéraire, puis
@@ -372,6 +389,21 @@ const placeOf = (m) => { const p = missionPlace(m); return [p.zone, p.address].f
 const ICON = { pickup: 'ramasser', delivery: 'livrer', return: 'retourner' }
 const TONE = { pickup: 'neutre', delivery: 'info', return: 'attention' }
 
+// Nom coupé à 18 caractères, avec des points de suspension : le numéro ou le nombre de colis qui suit reste lisible
+const short = (name, max = 18) => (name && name.length > max ? `${name.slice(0, max).trimEnd()}…` : name || '')
+// Numéro de course de chaque colis d'une carte ; à côté, le destinataire et son téléphone
+// (ramassage, retour : le titre est déjà le client ; livraison : ils sont en haut de la carte)
+const parcelsOf = (ms, type) => ms.filter((m) => m.order?.tracking_code).map((m) => ({
+  number: m.order.tracking_code,
+  text: type === 'delivery' ? '' : (m.order.recipient?.name || ''),
+  phone: type === 'delivery' ? '' : localPhone(m.order.recipient?.phone),
+}))
+// Livraison : le nom du destinataire, court, puis son téléphone
+const recipientPhone = (m, type) => (type === 'delivery' && m.order?.recipient?.name ? localPhone(m.order.recipient.phone) : '')
+const titleOf = (m, type) => (type === 'delivery' ? short(missionName(m), 22) : missionName(m))
+// Livraison : le titre est le destinataire ; le client (boutique, client MAD ou distribution) vient sous le destinataire
+const clientOf = (m, type) => (type === 'delivery' ? m.order?.merchant?.business_name || '' : '')
+
 // Liste de la tuile et du sous-onglet choisis
 const cards = computed(() => {
   const type = tab.value
@@ -382,7 +414,11 @@ const cards = computed(() => {
       key: `h${m.id}`,
       icon: failed ? 'echec' : 'livre',
       tone: failed ? 'critique' : 'succes',
-      title: missionName(m),
+      title: titleOf(m, type),
+      phone: recipientPhone(m, type),
+      parcels: parcelsOf([m], type),
+      rows: type !== 'delivery' && !!m.order?.tracking_code,
+      client: clientOf(m, type),
       place: placeOf(m),
       cod: type === 'delivery' && !failed ? m.order?.amounts?.cod_amount : 0,
       done: `${failed ? (m.order?.status_label || 'Échec') : { pickup: collects.value ? 'Collecté' : 'Ramassé', delivery: 'Livré', return: 'Retourné' }[type]}${m.completed_at || m.updated_at ? ` · ${dateTime(m.completed_at || m.updated_at)}` : ''}`,
@@ -419,8 +455,12 @@ const cards = computed(() => {
       link: returnGroup ? `/livreur/retour/${returnGroup}` : (ms.length > 1 ? `/livreur/ramassage/${key}` : `/livreur/missions/${first.id}`),
       icon: ms.length > 1 && !returnGroup ? 'marchand' : ICON[type],
       tone: TONE[type],
-      title: ms.length > 1 && !returnGroup ? `${missionName(first)} : ${ms.length} colis` : missionName(first),
+      title: ms.length > 1 && !returnGroup ? `${short(missionName(first))} : ${ms.length} colis` : titleOf(first, type),
+      phone: recipientPhone(first, type),
       note: returnGroup ? `${ms.length} colis à rendre · rien à encaisser` : '',
+      parcels: parcelsOf(ms, type),
+      rows: type !== 'delivery' && ms.some((m) => m.order?.tracking_code),
+      client: clientOf(first, type),
       place: placeOf(first),
       cod: type === 'delivery' && !first.order.billed_monthly ? first.order.amounts?.cod_amount : 0,
       toAccept: ms.filter((m) => m.status === 'assigned').length,
