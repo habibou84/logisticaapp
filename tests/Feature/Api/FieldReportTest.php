@@ -84,7 +84,7 @@ class FieldReportTest extends TestCase
         $refused = $this->failWith('refused');
         $this->assertSame(['return', 'call', 'reopen', 'open'], $refused['suggestions']);
         $this->assertSame('refused', $refused['incident_code']);
-        $this->assertStringEndsWith('/suivi/'.$this->order->tracking_code, $refused['order']['tracking_url']);
+        $this->assertStringEndsWith($this->order->trackingPath(), $refused['order']['tracking_url']);
 
         $this->postJson("/api/v1/field-reports/{$refused['id']}/act", ['action' => 'reopen'])->assertUnprocessable();
         $this->postJson("/api/v1/field-reports/{$refused['id']}/act", ['action' => 'reopen', 'date' => today()->addDay()->toDateString()])

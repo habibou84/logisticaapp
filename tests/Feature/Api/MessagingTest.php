@@ -85,7 +85,7 @@ class MessagingTest extends TestCase
         $this->assertSame(MessageStatus::Sent, $toRecipient->status);
         $this->assertSame($order->delivery_code, $toRecipient->payload[3]);
         $this->assertStringContainsString('12 000 F', $toRecipient->body);
-        $this->assertStringContainsString(url('/suivi/'.$order->tracking_code), $toRecipient->body);
+        $this->assertStringContainsString(url($order->trackingPath()), $toRecipient->body);
 
         $this->move($order, 'delivered')->assertOk();
 
