@@ -24,6 +24,7 @@ import { Gavel, Hammer, IdCard, Paperclip, Plug, ShoppingCart, Siren, SquareChec
 import { ShoppingBag } from 'lucide-vue-next'
 import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-vue-next'
 import { Crop, Inbox } from 'lucide-vue-next'
+import { GripVertical } from 'lucide-vue-next'
 import { Ambulance, BatteryCharging, Box, CloudRain, Cog, Disc3, Droplet, FileBadge, FlipHorizontal2, HardHat, Link2, OctagonX, SearchCheck, Shield, Ticket, TrafficCone } from 'lucide-vue-next'
 export const ICONES = {
   // Navigation
@@ -131,6 +132,7 @@ export const ICONES = {
   'a-proximite': MapPinned,
   organiser: ListOrdered,
   'modifier-ordre': ArrowUpDown,
+  glisser: GripVertical,
   trajet: Navigation,
   monter: ChevronUp,
   descendre: ChevronDown,

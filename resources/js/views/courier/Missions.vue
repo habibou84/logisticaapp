@@ -88,8 +88,36 @@
       </div>
     </RouterLink>
 
+    <!-- Prochain arrêt de l'itinéraire organisé : où aller maintenant, sans ouvrir l'itinéraire entre deux arrêts -->
+    <div v-if="nextStop" class="m-card overflow-hidden">
+      <RouterLink :to="stopLink(nextStop)" class="tap flex items-start gap-3 p-4 active:bg-slate-50">
+        <span :class="['grid h-11 w-11 shrink-0 place-items-center rounded-full text-lg font-bold text-white', nextStop.is_express ? 'bg-red-600' : 'bg-[var(--app-color)]']" :aria-label="`Arrêt ${nextStop.number}`">{{ nextStop.number }}</span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-xs font-bold uppercase tracking-wide text-slate-600">Prochain arrêt<template v-if="stopsLeft.length > 1"> · {{ stopsLeft.length - 1 }} ensuite</template></span>
+          <span class="block truncate text-[17px] font-bold">{{ stopNames(nextStop) }}</span>
+          <span class="block text-sm font-medium text-slate-800"><template v-for="(t, k) in stopTasks(nextStop)" :key="t.icon"><template v-if="k"> · </template><Icone :nom="t.icon" taille="petite" class="inline" /> {{ t.text }}</template></span>
+          <span class="block truncate text-sm text-slate-600"><Icone nom="adresse" taille="petite" class="inline" /> {{ nextStop.zone }}<template v-if="nextStop.address"> · {{ nextStop.address }}</template></span>
+          <span class="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+            <span v-if="nextStop.is_express" class="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700"><Icone nom="rapide" taille="petite" />Express</span>
+            <span v-if="nextStop.in_progress" class="rounded-full bg-indigo-100 px-2 py-0.5 font-semibold text-indigo-800">En route</span>
+            <span v-if="nextStop.inserted" class="rounded-full bg-sky-100 px-2 py-0.5 text-sky-800">Nouvel arrêt</span>
+            <span v-if="nextMeters !== null" class="text-slate-600">à {{ meters(nextMeters) }} à vol d'oiseau</span>
+          </span>
+        </span>
+        <span class="text-xl text-slate-400" aria-hidden="true">›</span>
+      </RouterLink>
+      <div class="grid grid-cols-2 gap-2 px-4 pb-4">
+        <a v-if="stopDirections(nextStop)" :href="stopDirections(nextStop)" target="_blank" rel="noopener" class="m-btn-primary py-3"><Icone nom="trajet" />Y aller</a>
+        <RouterLink to="/livreur/itineraire" :class="['m-btn-secondary py-3', stopDirections(nextStop) ? '' : 'col-span-2']"><Icone nom="itineraire" />Itinéraire</RouterLink>
+      </div>
+      <!-- Arrêt fait avant un autre qui le précédait : réorganiser la suite est proposé -->
+      <RouterLink v-if="route.off_route" to="/livreur/itineraire" class="tap block bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 active:bg-amber-100">
+        Vous n'avez pas suivi l'ordre prévu : réorganiser la suite depuis votre position →
+      </RouterLink>
+    </div>
+
     <!-- Mon itinéraire : tous les arrêts dans l'ordre (ramassages, livraisons, retours), sur son écran -->
-    <RouterLink v-if="missions.length" to="/livreur/itineraire" class="tap flex items-center gap-3 rounded-2xl bg-[var(--app-color)] p-4 text-white shadow-md active:opacity-90">
+    <RouterLink v-else-if="missions.length" to="/livreur/itineraire" class="tap flex items-center gap-3 rounded-2xl bg-[var(--app-color)] p-4 text-white shadow-md active:opacity-90">
       <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/20" aria-hidden="true"><Icone nom="itineraire" taille="grande" /></span>
       <span class="min-w-0 flex-1">
         <span class="block text-[17px] font-bold">Mon itinéraire</span>
@@ -213,6 +241,8 @@ import { currentPosition } from '../../composables/useGeolocation'
 import { useCourierMessageStore } from '../../stores/courierMessages'
 import { enablePush, initPush, push } from '../../composables/usePush'
 import { money } from '../../utils/format'
+import { stopDirections, stopNames, stopTasks } from '../../utils/routeStops'
+import { meters } from '../../utils/shifts'
 
 const auth = useAuthStore()
 const notifications = useNotificationStore()
@@ -301,6 +331,33 @@ const cards = computed(() => {
 })
 const count = (type) => missions.value.filter((m) => m.type === type).length
 
+// Itinéraire organisé : son prochain arrêt, affiché au-dessus des missions (gardé pour le hors-ligne)
+const ROUTE_CACHE = 'cache:/courier/route'
+const route = ref(null)
+async function loadRoute() {
+  try {
+    const here = await currentPosition(4000)
+    const { data } = await http.get('/courier/route', { params: here || {} })
+    route.value = data.data
+    try { localStorage.setItem(ROUTE_CACHE, JSON.stringify(data.data)) } catch { /* stockage indisponible */ }
+  } catch (e) {
+    try { route.value = e.response ? null : JSON.parse(localStorage.getItem(ROUTE_CACHE)) } catch { route.value = null }
+  }
+}
+// Arrêts encore à faire d'après la liste des missions (hors ligne, l'itinéraire gardé peut dater)
+const stopsLeft = computed(() => {
+  const todo = new Set(missions.value.filter((m) => !m.offline).map((m) => m.id))
+  return route.value?.organized ? route.value.stops.filter((s) => s.assignment_ids.some((id) => todo.has(id))) : []
+})
+const nextStop = computed(() => stopsLeft.value.find((s) => s.number === route.value.next) || stopsLeft.value[0] || null)
+const nextMeters = computed(() => (nextStop.value?.number === route.value?.next ? route.value.next_meters ?? null : null))
+// Plusieurs colis à ramasser chez la même boutique : l'écran du lot ; sinon la mission
+function stopLink(stop) {
+  const mission = missions.value.find((m) => stop.assignment_ids.includes(m.id))
+  const group = mission?.type === 'pickup' && mission.pickup_group
+  return group && missions.value.filter((m) => m.pickup_group === group).length > 1 ? `/livreur/ramassage/${group}` : `/livreur/missions/${stop.assignment_ids[0]}`
+}
+
 async function load() {
   try {
     const [m, w, r] = await Promise.all([cachedGet('/courier/missions'), cachedGet('/courier/wallet'), cachedGet('/courier/return-slips').catch(() => null)])
@@ -318,6 +375,7 @@ async function load() {
   } finally {
     loading.value = false
   }
+  loadRoute()
   if (!count(tab.value)) tab.value = ['pickup', 'delivery', 'return'].find((t) => count(t)) || tab.value
 }
 
