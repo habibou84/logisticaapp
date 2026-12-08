@@ -347,54 +347,38 @@ class OrderService
      *
      * @param  array<string, mixed>  $data  données validées (UpdateOrderRequest)
      */
+    /**
+     * Ce qui se modifie encore sur la course : rien une fois partie en livraison ou terminée ; après le ramassage,
+     * seules les informations de livraison. Sert à l'écran (champs grisés, avec la raison) et à update().
+     *
+     * @return array{allowed: bool, reason: ?string, locked: array<string, string>}
+     */
+    public static function editability(Order $order): array
+    {
+        $status = $order->status;
+        if ($status->isFinal() || $status === OrderStatus::OutForDelivery) {
+            return ['allowed' => false, 'reason' => "Une course « {$status->label()} » ne peut plus être modifiée.", 'locked' => []];
+        }
+
+        $locked = [];
+        if (! $status->isBeforePickup()) {
+            $locked = array_fill_keys(
+                [...self::PICKUP_FIELDS, ...self::MONEY_FIELDS, 'is_fragile', 'weight_kg', 'package_size'],
+                'Le colis a déjà été récupéré : seules les informations de livraison sont modifiables.',
+            );
+        }
+        if ($order->fromWarehouse()) {
+            $locked = [...$locked, ...array_fill_keys(self::PICKUP_FIELDS, 'Cette commande part de l\'entrepôt : l\'adresse de ramassage ne se modifie pas.')];
+        }
+
+        return ['allowed' => true, 'reason' => null, 'locked' => $locked];
+    }
+
     public function update(User $actor, Order $order, array $data): Order
     {
         return DB::transaction(function () use ($actor, $order, $data) {
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
-            $status = $order->status;
-
-            if ($status->isFinal() || $status === OrderStatus::OutForDelivery) {
-                throw new BusinessRuleException("Une course « {$status->label()} » ne peut plus être modifiée.", 'status');
-            }
-
-            if ($order->fromWarehouse() && array_intersect(array_keys($data), self::PICKUP_FIELDS)) {
-                throw new BusinessRuleException('Cette commande part de l\'entrepôt : l\'adresse de ramassage ne se modifie pas.', 'pickup_zone_id');
-            }
-
-            if (! $status->isBeforePickup() && array_intersect(array_keys($data), [...self::PICKUP_FIELDS, ...self::MONEY_FIELDS, 'is_fragile', 'weight_kg', 'package_size'])) {
-                throw new BusinessRuleException('Le colis a déjà été récupéré : seules les informations de livraison sont modifiables.', 'status');
-            }
-
-            $order->fill(Arr::only($data, [...self::PICKUP_FIELDS, ...self::DELIVERY_FIELDS, ...self::PACKAGE_FIELDS]));
-
-            if ($order->activity !== Activity::Ecommerce) {
-                $this->assertNoCollection($order->activity, $data);
-                unset($data['items_amount'], $data['fee_payer']);
-            }
-
-            if (array_key_exists('fee_payer', $data)) {
-                $order->fee_payer = FeePayer::from($data['fee_payer']);
-            }
-
-            if (array_key_exists('items_amount', $data)) {
-                $order->items_amount = (int) $data['items_amount'];
-            }
-
-            if ($order->isDirty(['pickup_zone_id', 'delivery_zone_id', 'is_express', 'is_fragile', 'weight_kg', 'shipment_type', 'shipment_quantity', 'delivery_delay'])) {
-                $order->fill($this->price($order->merchant, $order->activity, [
-                    ...$order->only(['pickup_zone_id', 'delivery_zone_id', 'is_express', 'is_fragile', 'weight_kg']),
-                    'shipment_type' => $order->shipment_type?->value,
-                    'shipment_quantity' => $order->shipment_quantity,
-                    'delivery_delay' => $order->delivery_delay?->value,
-                    // Plusieurs types d'envoi : chaque type garde sa ligne de facturation (sauf type ou nombre changé)
-                    'shipment_contents' => $order->isDirty(['shipment_type', 'shipment_quantity']) ? null : $order->shipment_contents,
-                    // Colis d'un lot : reste dans son lot (sans se compter lui-même)
-                    ...($order->billing_basis !== null && str_starts_with((string) $order->billing_basis, 'lot')
-                        ? ['billing_plan_id' => $order->billing_plan_id, 'exclude_order_id' => $order->id] : []),
-                ]));
-            }
-
-            $order->cod_amount = Order::computeCodAmount($order->items_amount, $order->totalFees(), $order->fee_payer);
+            $this->applyEdit($order, $data);
 
             $changes = collect($order->getDirty())->except(['updated_at', 'pricing_details'])
                 ->map(fn ($new, $field) => ['from' => $order->getRawOriginal($field), 'to' => $order->getAttributes()[$field]])
@@ -428,6 +412,62 @@ class OrderService
 
             return $order;
         });
+    }
+
+    /**
+     * Ce que donnerait la modification, sans rien enregistrer : nouveau prix et nouveau montant à encaisser.
+     */
+    public function previewUpdate(Order $order, array $data): Order
+    {
+        $order = Order::query()->findOrFail($order->id);
+        $this->applyEdit($order, $data);
+
+        return $order;
+    }
+
+    /**
+     * Applique les champs modifiés sur la course (sans l'enregistrer) et recalcule le prix et le montant à encaisser.
+     */
+    private function applyEdit(Order $order, array $data): void
+    {
+        $edit = self::editability($order);
+        if (! $edit['allowed']) {
+            throw new BusinessRuleException($edit['reason'], 'status');
+        }
+        foreach (array_intersect_key($edit['locked'], $data) as $field => $reason) {
+            throw new BusinessRuleException($reason, $order->fromWarehouse() && in_array($field, self::PICKUP_FIELDS, true) ? 'pickup_zone_id' : 'status');
+        }
+
+        $order->fill(Arr::only($data, [...self::PICKUP_FIELDS, ...self::DELIVERY_FIELDS, ...self::PACKAGE_FIELDS]));
+
+        if ($order->activity !== Activity::Ecommerce) {
+            $this->assertNoCollection($order->activity, $data);
+            unset($data['items_amount'], $data['fee_payer']);
+        }
+
+        if (array_key_exists('fee_payer', $data)) {
+            $order->fee_payer = FeePayer::from($data['fee_payer']);
+        }
+
+        if (array_key_exists('items_amount', $data)) {
+            $order->items_amount = (int) $data['items_amount'];
+        }
+
+        if ($order->isDirty(['pickup_zone_id', 'delivery_zone_id', 'is_express', 'is_fragile', 'weight_kg', 'shipment_type', 'shipment_quantity', 'delivery_delay'])) {
+            $order->fill($this->price($order->merchant, $order->activity, [
+                ...$order->only(['pickup_zone_id', 'delivery_zone_id', 'is_express', 'is_fragile', 'weight_kg']),
+                'shipment_type' => $order->shipment_type?->value,
+                'shipment_quantity' => $order->shipment_quantity,
+                'delivery_delay' => $order->delivery_delay?->value,
+                // Plusieurs types d'envoi : chaque type garde sa ligne de facturation (sauf type ou nombre changé)
+                'shipment_contents' => $order->isDirty(['shipment_type', 'shipment_quantity']) ? null : $order->shipment_contents,
+                // Colis d'un lot : reste dans son lot (sans se compter lui-même)
+                ...($order->billing_basis !== null && str_starts_with((string) $order->billing_basis, 'lot')
+                    ? ['billing_plan_id' => $order->billing_plan_id, 'exclude_order_id' => $order->id] : []),
+            ]));
+        }
+
+        $order->cod_amount = Order::computeCodAmount($order->items_amount, $order->totalFees(), $order->fee_payer);
     }
 
     public function addNote(User $actor, Order $order, ?string $note, bool $visibleToMerchant = true, ?float $lat = null, ?float $lng = null, ?IncidentReason $reason = null): void
