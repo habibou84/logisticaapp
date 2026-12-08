@@ -416,9 +416,12 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->name('store');
             Route::get('movements', 'movements')->name('movements');
+            Route::get('holders', 'holders')->name('holders');
             Route::get('movements/{supplyMovement}/receipt', 'receipt')->name('movements.receipt');
             Route::patch('{supplyItem}', 'update')->name('update');
             Route::post('{supplyItem}/movements', 'move')->name('move');
+            Route::post('{supplyItem}/handover', 'handOver')->name('handover');
+            Route::post('{supplyItem}/return', 'takeBack')->name('return');
         });
 
         // Bons de retour groupés par marchand (droits vérifiés dans le contrôleur)
@@ -852,6 +855,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::patch('status', [MechanicController::class, 'status'])->name('status');
             Route::get('vehicles', [MechanicController::class, 'vehicles'])->name('vehicles');
             Route::get('vehicles/{vehicle}', [MechanicController::class, 'vehicle'])->name('vehicles.show');
+            Route::get('supplies', [MechanicController::class, 'supplies'])->name('supplies');
             Route::controller(MechanicRepairController::class)->prefix('repairs/{repair}')->name('repairs.')->group(function () {
                 Route::get('/', 'show')->name('show');
                 Route::post('accept', 'accept')->name('accept');

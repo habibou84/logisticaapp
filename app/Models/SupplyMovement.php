@@ -18,7 +18,7 @@ class SupplyMovement extends Model
     public const UPDATED_AT = null;
 
     protected $fillable = [
-        'company_id', 'supply_item_id', 'supply_location_id', 'type', 'quantity_change', 'quantity_after', 'unit_cost',
+        'company_id', 'supply_item_id', 'supply_location_id', 'counterpart_location_id', 'repair_id', 'type', 'quantity_change', 'quantity_after', 'unit_cost',
         'supplier', 'receipt_path', 'user_id', 'note',
     ];
 
@@ -46,6 +46,16 @@ class SupplyMovement extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(SupplyLocation::class, 'supply_location_id');
+    }
+
+    public function counterpart(): BelongsTo
+    {
+        return $this->belongsTo(SupplyLocation::class, 'counterpart_location_id');
+    }
+
+    public function repair(): BelongsTo
+    {
+        return $this->belongsTo(Repair::class);
     }
 
     public function user(): BelongsTo

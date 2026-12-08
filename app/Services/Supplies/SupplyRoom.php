@@ -4,7 +4,9 @@ namespace App\Services\Supplies;
 
 use App\Enums\Permission;
 use App\Enums\SupplyMovementType;
+use App\Enums\UserStatus;
 use App\Exceptions\BusinessRuleException;
+use App\Models\Repair;
 use App\Models\SupplyItem;
 use App\Models\SupplyLevel;
 use App\Models\SupplyLocation;
@@ -19,6 +21,10 @@ use Illuminate\Support\Facades\Notification;
  * Magasin (moyens généraux) : tous les mouvements passent par ici. Chaque mouvement met à jour le niveau
  * (verrouillé) et s'inscrit au journal immuable supply_movements. Le prix d'un article est son prix d'achat moyen
  * pondéré, recalculé à chaque entrée chiffrée.
+ *
+ * Un article est au magasin ou dans la dotation d'une personne (mécanicien, livreur, membre de l'équipe) : une
+ * remise le fait passer du magasin à la dotation, un retour le ramène ; le mécanicien consomme sa dotation à la
+ * clôture d'une panne.
  */
 class SupplyRoom
 {
@@ -27,6 +33,13 @@ class SupplyRoom
     {
         return SupplyLocation::forCompany($companyId)->where('kind', SupplyLocation::STORE)->orderBy('id')->first()
             ?? SupplyLocation::create(['company_id' => $companyId, 'kind' => SupplyLocation::STORE, 'name' => 'Magasin']);
+    }
+
+    /** La dotation d'une personne (créée au premier besoin) */
+    public function holder(User $user): SupplyLocation
+    {
+        return SupplyLocation::forCompany($user->company_id)->where('kind', SupplyLocation::HOLDER)->where('user_id', $user->id)->first()
+            ?? SupplyLocation::create(['company_id' => $user->company_id, 'kind' => SupplyLocation::HOLDER, 'user_id' => $user->id]);
     }
 
     /**
@@ -44,7 +57,7 @@ class SupplyRoom
                 $item->save();
             }
 
-            return $this->move($item, SupplyMovementType::Receipt, $quantity, $actor, $note, [
+            return $this->move($item, $this->store($item->company_id), SupplyMovementType::Receipt, $quantity, $actor, $note, [
                 'unit_cost' => $unitCost,
                 'supplier' => $this->text($supplier, 120),
                 'receipt_path' => $receipt?->store("supplies/{$item->id}", 'local'),
@@ -52,32 +65,78 @@ class SupplyRoom
         });
     }
 
-    /** Sortie du magasin : utilisé, remis, monté sur un véhicule (le motif est demandé) */
+    /** Sortie du magasin : utilisé, monté sur un véhicule (le motif est demandé) */
     public function issue(?User $actor, SupplyItem $item, int $quantity, ?string $note): SupplyMovement
     {
-        return $this->takeOut(SupplyMovementType::Issue, $actor, $item, $quantity, $note);
+        return $this->takeOut(SupplyMovementType::Issue, $actor, $item, $this->store($item->company_id), $quantity, $note);
     }
 
-    /** Perte, casse ou vol */
-    public function lose(?User $actor, SupplyItem $item, int $quantity, ?string $note): SupplyMovement
+    /** Perte, casse ou vol : au magasin, ou dans la dotation d'une personne */
+    public function lose(?User $actor, SupplyItem $item, int $quantity, ?string $note, ?User $holder = null): SupplyMovement
     {
-        return $this->takeOut(SupplyMovementType::Loss, $actor, $item, $quantity, $note);
+        return $this->takeOut(SupplyMovementType::Loss, $actor, $item, $this->locationOf($item, $holder), $quantity, $note);
     }
 
     /**
-     * Inventaire : la quantité comptée remplace la quantité en magasin. Rien à corriger : pas de mouvement.
+     * Inventaire : la quantité comptée remplace la quantité au magasin (ou dans la dotation d'une personne). Rien
+     * à corriger : pas de mouvement.
      */
-    public function count(?User $actor, SupplyItem $item, int $counted, ?string $note = null): ?SupplyMovement
+    public function count(?User $actor, SupplyItem $item, int $counted, ?string $note = null, ?User $holder = null): ?SupplyMovement
     {
         if ($counted < 0) {
             throw new BusinessRuleException('La quantité comptée ne peut pas être négative.', 'quantity');
         }
 
-        return DB::transaction(function () use ($actor, $item, $counted, $note) {
-            $delta = $counted - $this->lockedLevel($item, $this->store($item->company_id))->quantity;
+        return DB::transaction(function () use ($actor, $item, $counted, $note, $holder) {
+            $location = $this->locationOf($item, $holder);
+            $delta = $counted - $this->lockedLevel($item, $location)->quantity;
 
-            return $delta === 0 ? null : $this->move($item, SupplyMovementType::Adjustment, $delta, $actor, $note ?? 'Inventaire', ['unit_cost' => $item->unit_cost]);
+            return $delta === 0 ? null : $this->move($item, $location, SupplyMovementType::Adjustment, $delta, $actor, $note ?? 'Inventaire', ['unit_cost' => $item->unit_cost]);
         });
+    }
+
+    /**
+     * Remise à une personne : l'article sort du magasin et entre dans sa dotation.
+     *
+     * @return SupplyMovement le mouvement du côté de la dotation
+     */
+    public function handOver(?User $actor, SupplyItem $item, User $holder, int $quantity, ?string $note = null): SupplyMovement
+    {
+        $this->ensurePositive($quantity);
+        if ($holder->status !== UserStatus::Active) {
+            throw new BusinessRuleException("Le compte de {$holder->name} n'est pas actif.", 'user_id');
+        }
+
+        return $this->transfer(SupplyMovementType::Handover, $actor, $item, $this->store($item->company_id), $this->locationOf($item, $holder), $quantity, $note);
+    }
+
+    /**
+     * Retour au magasin : l'article sort de la dotation de la personne.
+     *
+     * @return SupplyMovement le mouvement du côté du magasin
+     */
+    public function takeBack(?User $actor, SupplyItem $item, User $holder, int $quantity, ?string $note = null): SupplyMovement
+    {
+        $this->ensurePositive($quantity);
+
+        return $this->transfer(SupplyMovementType::Return, $actor, $item, $this->locationOf($item, $holder), $this->store($item->company_id), $quantity, $note);
+    }
+
+    /** Pièce de la dotation du mécanicien utilisée sur une panne */
+    public function consume(?User $actor, SupplyItem $item, User $holder, int $quantity, Repair $repair): SupplyMovement
+    {
+        $this->ensurePositive($quantity);
+
+        return $this->move($item, $this->locationOf($item, $holder), SupplyMovementType::Consumption, -$quantity, $actor, $repair->title, [
+            'unit_cost' => $item->unit_cost,
+            'repair_id' => $repair->id,
+        ]);
+    }
+
+    /** Quantité d'un article dans la dotation d'une personne */
+    public function heldBy(SupplyItem $item, User $holder): int
+    {
+        return (int) SupplyLevel::where('supply_item_id', $item->id)->where('supply_location_id', $this->holder($holder)->id)->value('quantity');
     }
 
     /**
@@ -97,27 +156,50 @@ class SupplyRoom
         });
     }
 
-    private function takeOut(SupplyMovementType $type, ?User $actor, SupplyItem $item, int $quantity, ?string $note): SupplyMovement
+    /** Le magasin, ou la dotation de la personne (de la même entreprise, hors comptes clients) */
+    private function locationOf(SupplyItem $item, ?User $holder): SupplyLocation
+    {
+        if ($holder === null) {
+            return $this->store($item->company_id);
+        }
+        if ($holder->company_id !== $item->company_id || $holder->merchant_id !== null) {
+            throw new BusinessRuleException('Cette personne ne fait pas partie de l\'entreprise.', 'user_id');
+        }
+
+        return $this->holder($holder);
+    }
+
+    private function transfer(SupplyMovementType $type, ?User $actor, SupplyItem $item, SupplyLocation $from, SupplyLocation $to, int $quantity, ?string $note): SupplyMovement
+    {
+        return DB::transaction(function () use ($type, $actor, $item, $from, $to, $quantity, $note) {
+            $this->move($item, $from, $type, -$quantity, $actor, $note, ['unit_cost' => $item->unit_cost, 'counterpart_location_id' => $to->id]);
+
+            return $this->move($item, $to, $type, $quantity, $actor, $note, ['unit_cost' => $item->unit_cost, 'counterpart_location_id' => $from->id]);
+        });
+    }
+
+    private function takeOut(SupplyMovementType $type, ?User $actor, SupplyItem $item, SupplyLocation $location, int $quantity, ?string $note): SupplyMovement
     {
         $this->ensurePositive($quantity);
         if (blank($note)) {
-            throw new BusinessRuleException('Indiquez le motif (pour quel véhicule, remis à qui, ce qui s\'est passé).', 'note');
+            throw new BusinessRuleException('Indiquez le motif (pour quel véhicule, ce qui s\'est passé).', 'note');
         }
 
-        return $this->move($item, $type, -$quantity, $actor, $note, ['unit_cost' => $item->unit_cost]);
+        return $this->move($item, $location, $type, -$quantity, $actor, $note, ['unit_cost' => $item->unit_cost]);
     }
 
     /**
-     * @param  array<string, mixed>  $extra  unit_cost, supplier, receipt_path
+     * @param  array<string, mixed>  $extra  unit_cost, supplier, receipt_path, counterpart_location_id, repair_id
      */
-    private function move(SupplyItem $item, SupplyMovementType $type, int $change, ?User $actor, ?string $note, array $extra = []): SupplyMovement
+    private function move(SupplyItem $item, SupplyLocation $location, SupplyMovementType $type, int $change, ?User $actor, ?string $note, array $extra = []): SupplyMovement
     {
-        return DB::transaction(function () use ($item, $type, $change, $actor, $note, $extra) {
-            $store = $this->store($item->company_id);
-            $level = $this->lockedLevel($item, $store);
+        return DB::transaction(function () use ($item, $location, $type, $change, $actor, $note, $extra) {
+            $level = $this->lockedLevel($item, $location);
             $before = $level->quantity;
             if ($before + $change < 0) {
-                throw new BusinessRuleException("Seulement {$before} {$item->unit}(s) en magasin.", 'quantity');
+                throw new BusinessRuleException($location->isStore()
+                    ? "Seulement {$before} {$item->unit}(s) en magasin : {$item->name}."
+                    : "{$location->label()} n'a que {$before} {$item->unit}(s) : {$item->name}.", 'quantity');
             }
             $level->quantity = $before + $change;
             $level->save();
@@ -125,7 +207,7 @@ class SupplyRoom
             $movement = SupplyMovement::create([
                 'company_id' => $item->company_id,
                 'supply_item_id' => $item->id,
-                'supply_location_id' => $store->id,
+                'supply_location_id' => $location->id,
                 'type' => $type,
                 'quantity_change' => $change,
                 'quantity_after' => $level->quantity,
@@ -133,7 +215,9 @@ class SupplyRoom
                 'note' => $this->text($note, 255),
                 ...$extra,
             ]);
-            $this->alertIfLow($item, $before, $level->quantity);
+            if ($location->isStore()) {
+                $this->alertIfLow($item, $before, $level->quantity);
+            }
 
             return $movement;
         });

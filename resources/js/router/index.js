@@ -253,6 +253,7 @@ const routes = [
       { path: 'pannes/:id(\\d+)/diagnostic', component: () => import('../views/mechanic/RepairDiagnosis.vue'), meta: { title: 'Diagnostic', back: true } },
       { path: 'pannes/:id(\\d+)/cloture', component: () => import('../views/mechanic/RepairClose.vue'), meta: { title: 'Clôturer', back: true } },
       { path: 'vehicules', component: () => import('../views/mechanic/Vehicles.vue'), meta: { title: 'Véhicules' } },
+      { path: 'pieces', component: () => import('../views/mechanic/Supplies.vue'), meta: { title: 'Mes pièces' } },
       { path: 'vehicules/:id(\\d+)', component: () => import('../views/mechanic/VehicleView.vue'), meta: { title: 'Véhicule', back: true } },
       { path: 'notifications', component: mobile.notifications, meta: { title: 'Notifications', back: true } },
       { path: 'profil', component: mobile.profile, meta: { title: 'Mon profil' } },
