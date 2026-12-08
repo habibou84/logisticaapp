@@ -70,7 +70,7 @@ export function adminMenuGroups(badges = {}) {
       label: 'Équipe',
       items: [
         { to: '/admin/livreurs', icon: 'livreur', label: 'Livreurs', permission: ['orders.dispatch', 'couriers.manage', 'ratings.manage'] },
-        // Une entrée, deux onglets (utils/pageTabs) : elle mène au premier onglet permis
+        // Une entrée, trois onglets (utils/pageTabs) : elle mène au premier onglet permis
         { icon: 'vehicule', label: 'Véhicules et atelier', routes: FLEET_TABS, badge: (badges.vehicles || 0) + (badges.workshop || 0) },
         { icon: 'utilisateurs', label: 'Utilisateurs et rôles', routes: TEAM_TABS },
       ],

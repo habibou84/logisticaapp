@@ -25,6 +25,7 @@ import { ShoppingBag } from 'lucide-vue-next'
 import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-vue-next'
 import { Crop, FileCheck2, Inbox } from 'lucide-vue-next'
 import { GripVertical } from 'lucide-vue-next'
+import { Boxes } from 'lucide-vue-next'
 import { Ambulance, BatteryCharging, Box, CloudRain, Cog, Disc3, Droplet, FileBadge, FlipHorizontal2, HardHat, Link2, OctagonX, SearchCheck, Shield, Ticket, TrafficCone } from 'lucide-vue-next'
 export const ICONES = {
   // Navigation
@@ -206,6 +207,7 @@ export const ICONES = {
   entree: ArrowDownToLine,
   sortie: ArrowUpFromLine,
   identite: IdCard,
+  magasin: Boxes,
 
   // Ajouts équipe B (views/admin, fichiers M à Z, sous-dossiers, layouts)
   selection: SquareCheck,
