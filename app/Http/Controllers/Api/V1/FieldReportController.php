@@ -290,7 +290,7 @@ class FieldReportController extends Controller
                 'recipient_name' => $order->recipient_name,
                 'recipient_phone' => $order->recipient_phone,
                 'zone' => $order->deliveryZone?->name,
-                'tracking_url' => $order->company?->url('/suivi/'.$order->tracking_code),
+                'tracking_url' => $order->company?->url($order->trackingPath()),
                 'return_requested' => (bool) $order->return_requested,
                 'return_cause' => $order->return_requested ? $order->return_cause?->value : null,
                 'attempts_count' => $order->attempts_count,

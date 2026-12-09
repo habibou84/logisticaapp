@@ -26,6 +26,7 @@ use App\Services\Photos\DocumentPhoto;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -245,6 +246,47 @@ class OrderActionController extends Controller
         }
 
         foreach (array_diff($data['order_ids'], $result['confirmed'], array_keys($result['errors'])) as $missing) {
+            $result['errors'][$missing] = 'Course introuvable.';
+        }
+
+        return response()->json(['data' => $result]);
+    }
+
+    /**
+     * Sélection de la liste : même jour de livraison, même créneau ou même lieu de livraison pour plusieurs courses.
+     * Chaque course suit les règles de la modification (refusée une à une si elle est partie ou terminée).
+     */
+    public function bulkEdit(Request $request): JsonResponse
+    {
+        Gate::authorize('dispatch', Order::class);
+
+        $zone = Rule::exists('zones', 'id')->where('company_id', $request->user()->company_id)->where('is_active', true);
+        $data = $request->validate([
+            'order_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'order_ids.*' => ['integer', 'distinct'],
+            'delivery_scheduled_date' => ['sometimes', 'required', 'date', 'after_or_equal:today'],
+            'delivery_time_slot' => ['sometimes', 'nullable', 'string', 'max:20'],
+            'delivery_zone_id' => ['sometimes', 'required', 'integer', $zone],
+        ], [], ['delivery_scheduled_date' => 'jour de livraison', 'delivery_zone_id' => 'lieu de livraison']);
+
+        $changes = Arr::except($data, 'order_ids');
+        if ($changes === []) {
+            throw new BusinessRuleException('Indiquez ce qui change : le jour, le créneau ou le lieu de livraison.', 'order_ids');
+        }
+        if (isset($changes['delivery_scheduled_date'])) {
+            $changes['delivery_scheduled_date'] = Carbon::parse($changes['delivery_scheduled_date'])->toDateString();
+        }
+
+        $result = ['updated' => [], 'errors' => []];
+        foreach (Order::whereIn('id', $data['order_ids'])->orderBy('id')->get() as $order) {
+            try {
+                $this->orders->update($request->user(), $order, $changes);
+                $result['updated'][] = $order->id;
+            } catch (BusinessRuleException|AuthorizationException $e) {
+                $result['errors'][$order->id] = $e->getMessage();
+            }
+        }
+        foreach (array_diff($data['order_ids'], $result['updated'], array_keys($result['errors'])) as $missing) {
             $result['errors'][$missing] = 'Course introuvable.';
         }
 

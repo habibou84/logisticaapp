@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\V1\ClientReportController;
 use App\Http\Controllers\Api\V1\ClientSpaceController;
 use App\Http\Controllers\Api\V1\ClientSupplementController;
 use App\Http\Controllers\Api\V1\CompanyController;
+use App\Http\Controllers\Api\V1\ContractDocumentController;
 use App\Http\Controllers\Api\V1\CourierActivityController;
 use App\Http\Controllers\Api\V1\CourierAvailabilityController;
 use App\Http\Controllers\Api\V1\CourierController;
@@ -95,6 +96,7 @@ use App\Http\Controllers\Api\V1\StatisticsController;
 use App\Http\Controllers\Api\V1\StatsIntegrationController;
 use App\Http\Controllers\Api\V1\StockMovementController;
 use App\Http\Controllers\Api\V1\StorageContractController;
+use App\Http\Controllers\Api\V1\SupplyController;
 use App\Http\Controllers\Api\V1\TrackingController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VehicleController;
@@ -409,6 +411,19 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('{purchase}/decide', 'decidePurchase')->name('decide');
         });
 
+        // Magasin : pièces, consommables, équipements (moyens généraux)
+        Route::middleware('can:supplies.manage')->prefix('supplies')->name('supplies.')->controller(SupplyController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('movements', 'movements')->name('movements');
+            Route::get('holders', 'holders')->name('holders');
+            Route::get('movements/{supplyMovement}/receipt', 'receipt')->name('movements.receipt');
+            Route::patch('{supplyItem}', 'update')->name('update');
+            Route::post('{supplyItem}/movements', 'move')->name('move');
+            Route::post('{supplyItem}/handover', 'handOver')->name('handover');
+            Route::post('{supplyItem}/return', 'takeBack')->name('return');
+        });
+
         // Bons de retour groupés par marchand (droits vérifiés dans le contrôleur)
         Route::get('return-slips', [ReturnSlipController::class, 'index'])->name('return-slips.index');
         Route::get('return-slips/count', [ReturnSlipController::class, 'count'])->name('return-slips.count');
@@ -600,6 +615,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
         // Courses non traitées : nouvelle date ou annulation de plusieurs courses
         Route::post('orders/bulk-reschedule', [OrderActionController::class, 'bulkReschedule'])->name('orders.bulk-reschedule');
         Route::post('orders/bulk-cancel', [OrderActionController::class, 'bulkCancel'])->name('orders.bulk-cancel');
+        // Sélection de la liste : même jour, même créneau ou même lieu de livraison
+        Route::post('orders/bulk-edit', [OrderActionController::class, 'bulkEdit'])->name('orders.bulk-edit');
         // Avant la ressource : « counts » n'est pas un identifiant de course
         Route::get('orders/counts', [OrderController::class, 'counts'])->name('orders.counts');
         // Courses non traitées (jour dépassé, plus dans la règle de l'activité) regroupées par date, livreur ou client
@@ -615,6 +632,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('orders/parse-message', [OrderDraftController::class, 'parse'])->middleware('throttle:30,1')->name('orders.parse-message');
         Route::get('orders/duplicates', [OrderDraftController::class, 'duplicates'])->name('orders.duplicates');
         Route::apiResource('orders', OrderController::class)->except('destroy');
+        Route::post('orders/{order}/edit-preview', [OrderController::class, 'previewUpdate'])->middleware('throttle:120,1')->name('orders.edit-preview');
         Route::post('orders/{order}/status', [OrderActionController::class, 'transition'])->name('orders.transition');
         Route::post('orders/{order}/assign', [OrderActionController::class, 'assign'])->name('orders.assign');
         Route::post('orders/{order}/unassign', [OrderActionController::class, 'unassign'])->name('orders.unassign');
@@ -669,6 +687,13 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('merchants/{merchant}/billing-plans', [BillingPlanController::class, 'store'])->name('merchants.billing-plans.store');
         Route::patch('billing-plans/{billingPlan}', [BillingPlanController::class, 'update'])->name('billing-plans.update');
         Route::delete('billing-plans/{billingPlan}', [BillingPlanController::class, 'destroy'])->name('billing-plans.destroy');
+        // Papiers des contrats (contrat signé, avenant…) : distribution et MAD, stockage, location de véhicule
+        Route::controller(ContractDocumentController::class)->group(function () {
+            Route::get('contracts/{type}/{id}/documents', 'index')->whereIn('type', ['billing_plan', 'storage', 'lease'])->whereNumber('id')->name('contracts.documents.index');
+            Route::post('contracts/{type}/{id}/documents', 'store')->whereIn('type', ['billing_plan', 'storage', 'lease'])->whereNumber('id')->middleware('throttle:30,1')->name('contracts.documents.store');
+            Route::get('contract-documents/{document}/file', 'file')->name('contract-documents.file');
+            Route::delete('contract-documents/{document}', 'destroy')->name('contract-documents.destroy');
+        });
         // Parcours des livreurs en MAD (routine du matin avant d'arriver chez le client) : équipe et client
         Route::controller(RoutineController::class)->group(function () {
             Route::get('routines/contracts', 'contracts')->name('routines.contracts');
@@ -830,6 +855,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::patch('status', [MechanicController::class, 'status'])->name('status');
             Route::get('vehicles', [MechanicController::class, 'vehicles'])->name('vehicles');
             Route::get('vehicles/{vehicle}', [MechanicController::class, 'vehicle'])->name('vehicles.show');
+            Route::get('supplies', [MechanicController::class, 'supplies'])->name('supplies');
             Route::controller(MechanicRepairController::class)->prefix('repairs/{repair}')->name('repairs.')->group(function () {
                 Route::get('/', 'show')->name('show');
                 Route::post('accept', 'accept')->name('accept');

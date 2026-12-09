@@ -314,7 +314,7 @@ function openScanner() {
 }
 function onCode(code, method) {
   const say = (ok, text) => { scanMessage.value = { ok, text, at: Date.now() } }
-  const mine = active.value.find((m) => m.order.tracking_code?.toUpperCase() === code)
+  const mine = active.value.find((m) => [m.order.tracking_code, m.order.tracking_key].some((c) => c?.toUpperCase() === code))
   if (mine) {
     if (scanned.has(mine.id)) return say(true, `Déjà scanné : ${mine.order.recipient.name || code}`)
     scanned.set(mine.id, method)
